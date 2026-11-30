@@ -8268,13 +8268,15 @@ const getReferenceContractStyles = (paperSize = 'oficio') => {
   .rc-sheet.is-dense .rc-closeout .rc-financial-item { min-height: 6.8mm; padding-top: .6mm; padding-bottom: .6mm; }
   .rc-sheet.is-dense .rc-economic-summary.is-main span { min-height: 9mm; }
   .rc-sheet.is-dense .rc-economic-summary.is-guarantee span { min-height: 9mm; }
-  .rc-sheet.is-dense .rc-material-box { min-height: 18mm; }
-  .rc-sheet.is-dense .rc-material-lines { min-height: 12mm; }
+  .rc-sheet.is-dense .rc-material-box { min-height: 15mm; }
+  .rc-sheet.is-dense .rc-material-lines { min-height: 9mm; }
   .rc-sheet.is-dense .rc-table td { padding-top: .4mm; padding-bottom: .4mm; }
+  .rc-sheet.is-dense .rc-manual-row td { height: 5mm; }
+  .rc-sheet.is-dense .rc-manual-write-line { height: 2mm; }
   .rc-sheet.is-dense .rc-economic-head { margin-bottom: .8mm; }
   .rc-sheet.is-dense .rc-economic-status { min-height: 6mm; }
   .rc-sheet.is-dense .rc-economic-explanation { margin: .6mm 0 .8mm; padding: .5mm 1mm; }
-  .rc-sheet.is-dense .rc-economic-line { min-height: 6.4mm; padding-top: .6mm; padding-bottom: .6mm; }
+  .rc-sheet.is-dense .rc-economic-line { min-height: 4.5mm; padding-top: .4mm; padding-bottom: .4mm; }
   .rc-sheet.is-dense .rc-economic-control { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 2mm; }
   .rc-sheet.is-dense .rc-economic-control > * { grid-column: 1 / -1; }
   .rc-sheet.is-dense .rc-economic-control > .rc-economic-section-label:nth-child(2) { grid-column: 1; grid-row: 2; }
@@ -8392,7 +8394,8 @@ const getReferenceContractStyles = (paperSize = 'oficio') => {
       padding-bottom: 1.5mm;
     }
     .rc-items { padding-bottom: 1.5mm; }
-    .rc-sheet.is-dense:not(.is-multipage) .rc-page-bottom { padding-top: 3mm; }
+    .rc-sheet.is-dense:not(.is-multipage) .rc-page-bottom { padding-top: 1.5mm; }
+    ${normalizedPaperSize === 'oficio' ? '.rc-sheet.is-dense:not(.is-multipage) { zoom: .95; min-height: 0; }' : ''}
   }
 `;
 };
