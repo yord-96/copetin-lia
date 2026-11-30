@@ -1,3 +1,4 @@
+import { listAttendanceSlips, readAttendanceSlip, deleteAttendanceSlip } from '../storage/attendanceSlipStore.js';
 import { getDailyGuaranteeApplications } from '../../src/utils/dailyGuaranteeApplications.js';
 import vipPrepaidRouter from './vipPrepaid.js';
 import { syncVoidedVipLedger } from '../../src/utils/vipPrepaidLedger.js';
@@ -4315,6 +4316,26 @@ const summarizeAttendanceUser = (user = {}) => ({
   status: user.status ?? 'active',
 });
 
+router.use('/__copetin_db/attendance/slips', async (req, res, next) => {
+  try {
+    const snapshot = await getAttendanceStateSnapshot();
+    const actor = (snapshot.state?.users ?? []).find(user => String(user.id) === String(req.query.actorId));
+    if (!canManageAttendance(actor)) return res.status(403).json({ error: 'No tienes permiso para administrar boletas.' });
+    res.setHeader('Cache-Control', 'private, no-store');
+    next();
+  } catch (error) { next(error); }
+});
+router.get('/__copetin_db/attendance/slips', async (_req, res, next) => {
+  try { res.json(await listAttendanceSlips()); } catch (error) { next(error); }
+});
+router.get('/__copetin_db/attendance/slips/:id', async (req, res, next) => {
+  try { const row = await readAttendanceSlip(req.params.id); res.type('pdf').send(Buffer.from(row.pdf, 'base64')); }
+  catch (error) { if (error.code === 'ENOENT' || error.statusCode === 404) return res.status(404).json({ error: 'Boleta no encontrada.' }); next(error); }
+});
+router.delete('/__copetin_db/attendance/slips/:id', async (req, res, next) => {
+  try { await deleteAttendanceSlip(req.params.id); res.json({ ok: true }); }
+  catch (error) { if (error.code === 'ENOENT' || error.statusCode === 404) return res.status(404).json({ error: 'Boleta no encontrada.' }); next(error); }
+});
 router.get('/__copetin_db/attendance/payment-cash', async (req, res, next) => {
   try {
     const snapshot = await getStateSnapshot();
@@ -4352,6 +4373,9 @@ router.get('/__copetin_db/attendance/users', async (_req, res, next) => {
 router.get('/__copetin_db/attendance', async (req, res, next) => {
   try {
     const snapshot = await getAttendanceStateSnapshot();
+    const actor = (snapshot?.state?.users ?? []).find(user => String(user.id) === String(req.query.actorId));
+    if (!actor || actor.deletedAt || String(actor.status ?? 'active') !== 'active') return res.status(403).json({ error: 'Debes iniciar sesi?n para consultar asistencia.' });
+    const ownUserId = canManageAttendance(actor) ? null : String(actor.id);
     const dateFrom = String(req.query?.dateFrom ?? '').trim();
     const dateTo = String(req.query?.dateTo ?? dateFrom).trim();
     const type = String(req.query?.type ?? 'all').trim().toLowerCase();
@@ -4362,6 +4386,7 @@ router.get('/__copetin_db/attendance', async (req, res, next) => {
     const rows = (Array.isArray(snapshot?.state?.attendanceRecords) ? snapshot.state.attendanceRecords : [])
       .filter((record) => {
         if (record.deletedAt) return false;
+        if (ownUserId && String(record.userId) !== ownUserId) return false;
         if (req.query?.userId && String(record.userId) !== String(req.query.userId)) return false;
         const dateKey = getAttendanceClientDateKey(record?.capturedAt ?? record?.createdAt, timezoneOffsetMinutes);
         if (dateFrom && dateKey < dateFrom) return false;

@@ -1,3 +1,5 @@
+import { canManageAttendance } from '../../utils/attendanceManagement';
+import AttendanceSlipManager from './AttendanceSlipManager';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { api } from '../../services/api';
 import { buildAttendanceReportAnalysis, filterAttendanceReportRecords, loadAttendanceReportRecords, shiftAttendanceDateKey, formatAttendanceSpan, formatAttendanceTime, formatAttendanceDate } from '../../utils/attendanceAnalysis.js';
@@ -6,6 +8,9 @@ import AttendancePaymentSlip from './AttendancePaymentSlip';
 const dateLabel = value => value ? formatAttendanceDate(String(value).includes('T') ? value : value + 'T12:00:00Z') : String.fromCharCode(8212);
 
 export default function AttendanceHoursModal({ filters, maxIntervalHours, onClose, onCreate, currentUser }) {
+  const canManage = canManageAttendance(currentUser);
+  const [manageSlips, setManageSlips] = useState(false);
+  const scopedFilters = useMemo(() => ({ ...filters, actorId: currentUser?.id, ...(!canManage ? { userId: currentUser?.id, query: '' } : {}) }), [filters, currentUser?.id, canManage]);
   const dialog = useRef(null);
   useEffect(() => {
     const previous = document.activeElement;
@@ -26,8 +31,8 @@ export default function AttendanceHoursModal({ filters, maxIntervalHours, onClos
       try {
         if (filters.dateFrom && filters.dateTo && filters.dateFrom > filters.dateTo) throw new Error('La fecha inicial no puede ser posterior a la final.');
         const [records, calculationRecords] = await Promise.all([
-          loadAttendanceReportRecords(api.attendance.listRecords, filters),
-          loadAttendanceReportRecords(api.attendance.listRecords, { dateFrom: filters.dateFrom ? shiftAttendanceDateKey(filters.dateFrom, -2) : '', dateTo: filters.dateTo ? shiftAttendanceDateKey(filters.dateTo, 2) : '', type: 'all', query: '' }),
+          loadAttendanceReportRecords(api.attendance.listRecords, scopedFilters),
+          loadAttendanceReportRecords(api.attendance.listRecords, { ...scopedFilters, dateFrom: filters.dateFrom ? shiftAttendanceDateKey(filters.dateFrom, -2) : '', dateTo: filters.dateTo ? shiftAttendanceDateKey(filters.dateTo, 2) : '', type: 'all', query: '' }),
         ]);
         const next = buildAttendanceReportAnalysis({ records: filterAttendanceReportRecords(records, filters), calculationRecords, filters, maxIntervalHours });
         if (active) setReport(next);
@@ -35,7 +40,7 @@ export default function AttendanceHoursModal({ filters, maxIntervalHours, onClos
       finally { if (active) setLoading(false); }
     })();
     return () => { active = false; };
-  }, [filters, maxIntervalHours, revision]);
+  }, [filters, scopedFilters, maxIntervalHours, revision]);
   const people = useMemo(() => {
     const grouped = new Map();
     for (const day of report?.journeys ?? []) {
@@ -62,8 +67,8 @@ export default function AttendanceHoursModal({ filters, maxIntervalHours, onClos
     }
   }}>
     <header><div><h3 id="attendance-hours-title">Horas de asistencia</h3><p>{filters.dateFrom || 'Inicio'} — {filters.dateTo || 'Hoy'}{filters.query ? ` · ${filters.query}` : ''}</p></div><button type="button" onClick={onClose} aria-label="Cerrar horas de asistencia">Cerrar</button></header>
-    {paymentOpen ? <AttendancePaymentSlip people={people} filters={filters} actorId={currentUser?.id} onBack={() => setPaymentOpen(false)} /> : <>
-    <div className="attendance-hours-actions"><button type="button" disabled={loading} onClick={() => setRevision(value => value + 1)}>Actualizar</button>{onCreate && <><button type="button" onClick={onCreate}>Crear asistencia</button><button type="button" disabled={loading || Boolean(error) || !people.length} onClick={() => setPaymentOpen(true)}>Generar boleta de pago</button></>}</div>
+    {manageSlips && canManage ? <AttendanceSlipManager actorId={currentUser?.id} onBack={() => setManageSlips(false)} /> : paymentOpen && canManage ? <AttendancePaymentSlip people={people} filters={filters} actorId={currentUser?.id} onBack={() => setPaymentOpen(false)} /> : <>
+    <div className="attendance-hours-actions"><button type="button" disabled={loading} onClick={() => setRevision(value => value + 1)}>Actualizar</button>{canManage && <button type="button" onClick={() => setManageSlips(true)}>Administrar boletas</button>}{canManage && onCreate && <><button type="button" onClick={onCreate}>Crear asistencia</button><button type="button" disabled={loading || Boolean(error) || !people.length} onClick={() => setPaymentOpen(true)}>Generar boleta de pago</button></>}</div>
     <p>Usa los mismos cálculos y filtros del Excel. Solo suma intervalos válidos; las entradas abiertas no suman horas. Límite por intervalo: {maxIntervalHours} horas.</p>
     {loading ? <p role="status">Calculando horas…</p> : error ? <p role="alert">{error}</p> : report && <>
       <div className="attendance-hours-totals"><strong>Total: {formatAttendanceSpan(report.workedMinutes)} h</strong><span>{report.journeys.length} jornadas</span><span>{report.pending.length} entradas en curso</span><span>{report.anomalies.length} incidencias</span></div>

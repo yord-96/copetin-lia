@@ -1,3 +1,5 @@
+import { saveAttendanceSlip } from '../storage/attendanceSlipStore.js';
+import { canManageAttendance } from '../../src/utils/attendanceManagement.js';
 import { Router } from 'express';
 import fs from 'node:fs/promises';
 import path from 'node:path';
@@ -796,6 +798,12 @@ router.get('/__copetin_db/inventory/item-loans/:id/pdf', requireInternalKey, asy
 // Compatibility endpoint for other document types that still send HTML.
 router.post('/__copetin_db/documents/render-pdf', requireInternalKey, async (req, res, next) => {
   try {
+    let slipActor;
+    if (req.body?.slip) {
+      const snapshot = await getStateSnapshot();
+      slipActor = (snapshot.state?.users ?? []).find(user => String(user.id) === String(req.body.actorId));
+      if (!canManageAttendance(slipActor)) return res.status(403).json({ error: 'No tienes permiso para generar boletas.' });
+    }
     const html = String(req.body?.html ?? '');
     if (!html.trim()) {
       res.status(400).json({ error: 'Debes enviar el contenido del documento.' });
@@ -819,6 +827,7 @@ router.post('/__copetin_db/documents/render-pdf', requireInternalKey, async (req
     res.setHeader('Cache-Control', 'private, max-age=0, must-revalidate');
     res.setHeader('X-Document-Cache', result.cacheHit ? 'HIT' : 'MISS');
     res.setHeader('X-Document-Key', result.cacheKey);
+    if (req.body?.slip && slipActor) await saveAttendanceSlip(result.buffer, req.body.slip, slipActor);
     res.send(result.buffer);
   } catch (error) {
     next(error);

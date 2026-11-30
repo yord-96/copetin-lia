@@ -1079,6 +1079,7 @@ const fetchAttendanceRecordsDirect = async (filters = {}) => {
   if (dateTo) params.set('dateTo', dateTo);
   if (type) params.set('type', type);
   if (query) params.set('query', query);
+  if (filters.actorId) params.set('actorId', String(filters.actorId));
   if (filters.userId) params.set('userId', String(filters.userId));
   // Attendance reports always use Bolivia time, regardless of the viewer's device.
   params.set('timezoneOffsetMinutes', '240');
@@ -4379,7 +4380,7 @@ export const api = {
         const response = await fetch(getServerStateUrl('/documents/render-pdf'), {
           method: 'POST', cache: 'no-store', signal: controller.signal,
           headers: getInternalHeaders({ 'Content-Type': 'application/json' }),
-          body: JSON.stringify({ html, fileName, baseUrl: window.location.origin }),
+          body: JSON.stringify({ html, fileName, baseUrl: window.location.origin, actorId, slip }),
         });
         if (!response.ok) throw await createServerStateError(response, 'No se pudo generar el reporte.');
         const blob = await response.blob();
@@ -4821,6 +4822,12 @@ export const api = {
     printHistoryReport: (payload) => callBridge('cash', 'printHistoryReport', false, payload),
   },
   attendance: {
+    listSlips: actorId => fetchServerJson(getServerStateUrl('/attendance/slips?' + new URLSearchParams({ actorId })), 'No se pudieron cargar las boletas.'),
+    slipFile: async (actorId, id, remove = false) => {
+      const response = await fetch(getServerStateUrl('/attendance/slips/' + encodeURIComponent(id) + '?' + new URLSearchParams({ actorId })), { method: remove ? 'DELETE' : 'GET', headers: getInternalHeaders(), cache: 'no-store' });
+      if (!response.ok) throw await createServerStateError(response, 'No se pudo acceder a la boleta.');
+      return remove ? null : response.blob();
+    },
     getPaymentCash: async ({ actorId, personKey, dateFrom, dateTo, signal }) => {
       const controller = new AbortController();
       const abort = () => controller.abort();
@@ -4837,7 +4844,7 @@ export const api = {
         throw error;
       } finally { clearTimeout(timer); signal?.removeEventListener('abort', abort); }
     },
-    generatePaymentSlip: async ({ html, fileName, signal }) => {
+    generatePaymentSlip: async ({ html, fileName, signal, actorId, slip }) => {
       const controller = new AbortController();
       const abort = () => controller.abort();
       if (signal?.aborted) controller.abort();

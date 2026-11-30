@@ -141,9 +141,11 @@ export const useAppController = () => {
   const [cashMovementMeta, setCashMovementMeta] = useState({ total: 0, visible: 0, truncated: false });
   const [accountingOperationsLoading, setAccountingOperationsLoading] = useState(false);
   const [attendanceRecords, setAttendanceRecords] = useState([]);
+  const attendanceActorRef = useRef(null);
+  attendanceActorRef.current = currentUser?.id;
   const attendanceRecordLoaderRef = useRef(null);
   if (!attendanceRecordLoaderRef.current) {
-    attendanceRecordLoaderRef.current = createAttendanceRecordLoader(filters => api.attendance.listRecords(filters), setAttendanceRecords);
+    attendanceRecordLoaderRef.current = createAttendanceRecordLoader(filters => api.attendance.listRecords({ ...filters, actorId: attendanceActorRef.current }), setAttendanceRecords);
   }
   const [attendanceUsersLoading, setAttendanceUsersLoading] = useState(false);
   const [userPresence, setUserPresence] = useState([]);

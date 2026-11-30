@@ -154,6 +154,7 @@ function AttendanceSection({
       setIsReportLoading(true);
       try {
         await onLoadRecords({
+          actorId: currentUser?.id,
           dateFrom: filters.dateFrom,
           dateTo: filters.dateTo,
           type: filters.type,
@@ -186,25 +187,27 @@ function AttendanceSection({
 
   const filteredRecords = useMemo(() => {
     return records.filter((record) => {
+      if (!canManage && String(record.userId) !== String(currentUser?.id)) return false;
       const dateKey = getInputDate(new Date(record.capturedAt ?? record.createdAt));
       if (filters.dateFrom && dateKey < filters.dateFrom) return false;
       if (filters.dateTo && dateKey > filters.dateTo) return false;
       if (filters.type !== 'all' && record.type !== filters.type) return false;
       return attendanceRecordMatchesQuery(record, filters.query);
     });
-  }, [filters, records]);
+  }, [filters, records, canManage, currentUser?.id]);
 
 
   const exportAttendanceExcel = async () => {
-    if (isExportingAttendance) return;
+    if (!canManage || isExportingAttendance) return;
     setError('');
     setStatus('');
     setIsExportingAttendance(true);
     try {
       if (filters.dateFrom && filters.dateTo && filters.dateFrom > filters.dateTo) throw new Error('La fecha inicial no puede ser posterior a la final.');
       const [exportSource, calculationSource] = await Promise.all([
-        loadAttendanceReportRecords(api.attendance.listRecords, filters),
+        loadAttendanceReportRecords(api.attendance.listRecords, { ...filters, actorId: currentUser?.id }),
         loadAttendanceReportRecords(api.attendance.listRecords, {
+          actorId: currentUser?.id,
           dateFrom: filters.dateFrom ? shiftAttendanceDateKey(filters.dateFrom, -2) : '',
           dateTo: filters.dateTo ? shiftAttendanceDateKey(filters.dateTo, 2) : '',
           type: 'all', query: '',
@@ -719,8 +722,8 @@ function AttendanceSection({
             <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap', justifyContent: 'flex-end' }}>
               <strong>{isReportLoading ? '…' : filteredRecords.length}</strong>
               {canManage ? <details className="attendance-actions"><summary aria-label="Opciones de asistencias">⋮</summary><div><button type="button" onClick={() => openManager()}>Crear asistencia</button></div></details> : null}
-              <button type="button" className="ghost-button" onClick={() => setHoursOpen(true)} disabled={isReportLoading}>Ver horas</button>
-              <button
+              <button type="button" className="ghost-button" onClick={() => setHoursOpen(true)} disabled={isReportLoading}>{canManage ? 'Ver horas' : 'Mis horas'}</button>
+{canManage &&               <button
                 type="button"
                 className="ghost-button"
                 onClick={exportAttendanceExcel}
@@ -728,7 +731,7 @@ function AttendanceSection({
                 title="Generar reporte biométrico completo en Excel con los filtros visibles"
               >
                 {isExportingAttendance ? 'Generando Excel...' : 'Generar Excel'}
-              </button>
+              </button>}
             </div>
           </div>
 
@@ -740,21 +743,21 @@ function AttendanceSection({
               <option value="entrada">Entradas</option>
               <option value="salida">Salidas</option>
             </select>
-            <input
+{canManage &&             <input
               value={filters.query}
               onChange={(event) => setFilters((current) => ({ ...current, query: event.target.value }))}
               placeholder="Buscar usuario, motivo o ubicación"
-            />
+            />}
           </div>
 
-          <div className="attendance-report-policy">
+          {canManage && <div className="attendance-report-policy">
             <label>Límite por intervalo
               <select value={maxIntervalHours} onChange={(event) => setMaxIntervalHours(Number(event.target.value))} disabled={isExportingAttendance}>
                 {[12, 16, 18, 24].map((hours) => <option key={hours} value={hours}>{hours} horas</option>)}
               </select>
             </label>
             <p>El Excel separa horas calculadas, jornadas en curso e incidencias. Los intervalos que superan este límite quedan para revisión y no suman horas. No define el horario laboral.</p>
-          </div>
+          </div>}
 
           <div className="attendance-mobile-records">
             {filteredRecords.map((record) => {
