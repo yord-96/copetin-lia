@@ -187,14 +187,13 @@ function AttendanceSection({
 
   const filteredRecords = useMemo(() => {
     return records.filter((record) => {
-      if (!canManage && String(record.userId) !== String(currentUser?.id)) return false;
       const dateKey = getInputDate(new Date(record.capturedAt ?? record.createdAt));
       if (filters.dateFrom && dateKey < filters.dateFrom) return false;
       if (filters.dateTo && dateKey > filters.dateTo) return false;
       if (filters.type !== 'all' && record.type !== filters.type) return false;
       return attendanceRecordMatchesQuery(record, filters.query);
     });
-  }, [filters, records, canManage, currentUser?.id]);
+  }, [filters, records]);
 
 
   const exportAttendanceExcel = async () => {
@@ -722,7 +721,7 @@ function AttendanceSection({
             <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap', justifyContent: 'flex-end' }}>
               <strong>{isReportLoading ? '…' : filteredRecords.length}</strong>
               {canManage ? <details className="attendance-actions"><summary aria-label="Opciones de asistencias">⋮</summary><div><button type="button" onClick={() => openManager()}>Crear asistencia</button></div></details> : null}
-              <button type="button" className="ghost-button" onClick={() => setHoursOpen(true)} disabled={isReportLoading}>{canManage ? 'Ver horas' : 'Mis horas'}</button>
+              <button type="button" className="ghost-button" onClick={() => setHoursOpen(true)} disabled={isReportLoading}>Ver horas</button>
 {canManage &&               <button
                 type="button"
                 className="ghost-button"
@@ -743,11 +742,11 @@ function AttendanceSection({
               <option value="entrada">Entradas</option>
               <option value="salida">Salidas</option>
             </select>
-{canManage &&             <input
+<input
               value={filters.query}
               onChange={(event) => setFilters((current) => ({ ...current, query: event.target.value }))}
               placeholder="Buscar usuario, motivo o ubicación"
-            />}
+            />
           </div>
 
           {canManage && <div className="attendance-report-policy">

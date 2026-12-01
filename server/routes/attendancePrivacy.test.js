@@ -4,7 +4,7 @@ import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import express from 'express';
-test('personal attendance stays private and archived slips survive reopening with manager access only', async () => {
+test('workers can view everyone and filter by colleague while archived slips remain restricted to managers', async () => {
  const directory = await fs.mkdtemp(path.join(os.tmpdir(), 'attendance-private-'));
  process.env.APP_STATE_FILE = path.join(directory, 'state.json'); process.env.APP_INTERNAL_KEY = 'test-private'; process.env.ATTENDANCE_SLIPS_DIR = path.join(directory, 'slips');
  let server;
@@ -17,8 +17,8 @@ test('personal attendance stays private and archived slips survive reopening wit
  const app = express(); app.use(router); server = app.listen(0, '127.0.0.1'); await new Promise(resolve => server.once('listening', resolve));
  const call = (route, method = 'GET') => fetch('http://127.0.0.1:' + server.address().port + '/__copetin_db/attendance' + route, { method, headers: { 'X-App-Internal-Key': 'test-private' } });
  assert.equal((await call('')).status, 403);
- const own = await (await call('?actorId=a')).json(); assert.deepEqual(own.records.map(r => r.userId), ['a']);
- assert.equal((await (await call('?actorId=a&userId=b')).json()).records.length, 0);
+ const own = await (await call('?actorId=a')).json(); assert.deepEqual(own.records.map(r => r.userId).sort(), ['a', 'b']);
+ assert.deepEqual((await (await call('?actorId=a&userId=b')).json()).records.map(r => r.userId), ['b']);
  assert.equal((await (await call('?actorId=m')).json()).records.length, 2);
  const pdf = Buffer.from('%PDF-archived-original');
  const id = await store.saveAttendanceSlip(pdf, { reference: 'BP-test', personName: 'A' }, manager);

@@ -34,7 +34,7 @@ export default function AttendanceHoursModal({ filters, maxIntervalHours, onClos
           loadAttendanceReportRecords(api.attendance.listRecords, scopedFilters),
           loadAttendanceReportRecords(api.attendance.listRecords, { ...scopedFilters, dateFrom: filters.dateFrom ? shiftAttendanceDateKey(filters.dateFrom, -2) : '', dateTo: filters.dateTo ? shiftAttendanceDateKey(filters.dateTo, 2) : '', type: 'all', query: '' }),
         ]);
-        const next = buildAttendanceReportAnalysis({ records: filterAttendanceReportRecords(records, filters), calculationRecords, filters, maxIntervalHours });
+        const next = buildAttendanceReportAnalysis({ records: filterAttendanceReportRecords(records, scopedFilters), calculationRecords, filters: scopedFilters, maxIntervalHours });
         if (active) setReport(next);
       } catch (failure) { if (active) setError(failure.message || 'No se pudo cargar el reporte. Puedes volver a intentar.'); }
       finally { if (active) setLoading(false); }
@@ -66,7 +66,7 @@ export default function AttendanceHoursModal({ filters, maxIntervalHours, onClos
       else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first?.focus(); }
     }
   }}>
-    <header><div><h3 id="attendance-hours-title">Horas de asistencia</h3><p>{filters.dateFrom || 'Inicio'} — {filters.dateTo || 'Hoy'}{filters.query ? ` · ${filters.query}` : ''}</p></div><button type="button" onClick={onClose} aria-label="Cerrar horas de asistencia">Cerrar</button></header>
+    <header><div><h3 id="attendance-hours-title">Horas de asistencia</h3><p>{filters.dateFrom || 'Inicio'} — {filters.dateTo || 'Hoy'}{canManage && filters.query ? ` · ${filters.query}` : ''}</p></div><button type="button" onClick={onClose} aria-label="Cerrar horas de asistencia">Cerrar</button></header>
     {manageSlips && canManage ? <AttendanceSlipManager actorId={currentUser?.id} onBack={() => setManageSlips(false)} /> : paymentOpen && canManage ? <AttendancePaymentSlip people={people} filters={filters} actorId={currentUser?.id} onBack={() => setPaymentOpen(false)} /> : <>
     <div className="attendance-hours-actions"><button type="button" disabled={loading} onClick={() => setRevision(value => value + 1)}>Actualizar</button>{canManage && <button type="button" onClick={() => setManageSlips(true)}>Administrar boletas</button>}{canManage && onCreate && <><button type="button" onClick={onCreate}>Crear asistencia</button><button type="button" disabled={loading || Boolean(error) || !people.length} onClick={() => setPaymentOpen(true)}>Generar boleta de pago</button></>}</div>
     <p>Usa los mismos cálculos y filtros del Excel. Solo suma intervalos válidos; las entradas abiertas no suman horas. Límite por intervalo: {maxIntervalHours} horas.</p>
