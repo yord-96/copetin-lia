@@ -1,3 +1,4 @@
+import { getCashMovementRegistrant } from '../utils/cashMovementParties.js';
 import './DigitalCashTable.css';
 
 export default function DigitalCashTable({ ledger, bank, formatBs, formatDateTime, renderActions }) {
@@ -19,7 +20,7 @@ export default function DigitalCashTable({ ledger, bank, formatBs, formatDateTim
             <td><strong>{row.receipt || row.receiptCode || 'Sin recibo'}</strong><small>{formatDateTime(row.createdAt)}</small></td>
             <td><strong>{row.customerLabel || '—'}</strong><small>{row.referenceLabel || '—'}</small></td>
             <td>{row.description}<small>{row.categoryLabel}</small></td>
-            <td>{row.bank}</td><td>{row.createdBy || row.responsible || '—'}</td>
+            <td>{row.bank}</td><td>{getCashMovementRegistrant(row)}</td>
             <td className="digital-money income">{row.amountBs > 0 ? formatBs(row.amountBs) : '—'}</td>
             <td className="digital-money expense">{row.amountBs < 0 ? formatBs(Math.abs(row.amountBs)) : '—'}</td>
             <td className="digital-money digital-balance"><strong>{formatBs(row.bankBalanceBs)}</strong></td>

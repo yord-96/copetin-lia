@@ -1,3 +1,4 @@
+import { getCashMovementBeneficiary, getCashMovementRegistrant } from '../../utils/cashMovementParties.js';
 import DailyGuaranteeApplications from '../DailyGuaranteeApplications.jsx';
 import VipAccountWorkspace from './VipAccountWorkspace.jsx';
 import { getDailyGuaranteeApplications } from '../../utils/dailyGuaranteeApplications.js';
@@ -11,7 +12,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { api } from '../../services/api';
 import { buildPettyCashFundTimeline, summarizePettyCashHistory } from '../../utils/pettyCashFund';
 import { matchesPettyCashChannel, pettyCashBoxLabel, PETTY_DIGITAL_ACCOUNTS } from '../../utils/pettyCashChannel.js';
-import { getPettyExpenseCategories } from '../../utils/pettyExpenseCategories';
+import { getPettyExpenseCategories, resolvePettyExpenseCategory } from '../../utils/pettyExpenseCategories';
 import DailyCashTable from '../DailyCashTable';
 import { resolveCashMovementTimestamp } from '../../utils/economicReceiptTimestamp';
 import { attachCashLedgerOrder, compareCashLedgerOrder, getCashBusinessDate, getCashEffectiveDate } from '../../utils/cashLedgerOrder';
@@ -1865,26 +1866,7 @@ function AccountingSection({
 
   const visiblePaymentChannelRows = periodPaymentMethodRows;
 
-  const getPettyExpenseCategory = useCallback((movement) => {
-    const raw = String(movement?.category ?? '').trim();
-    const description = normalizeText(movement?.description);
-    const normalized = normalizeText(raw).replace(/\s+/g, '_');
-    const exact = pettyExpenseCategories.find(category => category.id === raw);
-    if (exact) return exact;
-    const found = pettyExpenseCategories.find((category) =>
-      normalized === category.id
-      || normalized.includes(category.id)
-      || category.aliases.some((alias) => normalized.includes(normalizeText(alias)) || description.includes(normalizeText(alias)))
-    );
-    if (found) return found;
-    if (normalized.includes('adelanto') || normalized.includes('personal_advance') || description.includes('adelanto')) {
-      return pettyExpenseCategories.find((category) => category.id === 'anticipo_sueldos') ?? { label: 'Anticipo Sueldos', className: 'advance' };
-    }
-    if (normalized.includes('proveedor') || normalized.includes('supplier') || description.includes('proveedor')) {
-      return { label: 'Proveedor', className: 'supplier' };
-    }
-    return { label: raw || 'Varios', className: 'other' };
-  }, [pettyExpenseCategories]);
+  const getPettyExpenseCategory = useCallback(movement => resolvePettyExpenseCategory(movement, customPettyCategories), [customPettyCategories]);
 
   const personnelAdvanceRows = useMemo(
     () => visiblePettyExpenseRows
@@ -3848,10 +3830,10 @@ function AccountingSection({
       createdAt: localDate.toISOString().slice(0, 16),
       amountBs: String(Math.abs(toNumber(movement.amountBs)) || ''),
       description: movement.description || '',
-      category: movement.category || 'varios',
+      category: resolvePettyExpenseCategory(movement, customPettyCategories).id,
       paymentMethod: movement.paymentMethod || 'efectivo',
       paymentAccount: movement.paymentAccount || '',
-      responsible: movement.responsible || movement.createdBy || '',
+      responsible: getCashMovementBeneficiary(movement),
       receipt: movement.receipt || '',
       notes: movement.notes || '',
       linkedRentalId: movement.linkedRentalId || '',
@@ -3872,7 +3854,7 @@ function AccountingSection({
     try {
       await onDeletePettyExpense?.({ movementId: movement.id, reason: String(reason).trim() });
       setCashActionFeedback('Gasto eliminado correctamente. Se conservo la auditoria.');
-      void loadPettySector('expenses', { filters: { category: pettyCashTypeFilter, query: pettyCashQuery } });
+      void loadPettySector('expenses', { filters: { ...pettyWorkspaceRanges.expenses, category: pettyCashTypeFilter, query: pettyCashQuery } });
     } catch (error) {
       setCashActionError(error.message || 'No se pudo eliminar el gasto.');
     }
@@ -4386,10 +4368,11 @@ function AccountingSection({
             createdAt: new Date(cashForm.createdAt).toISOString(),
             amountBs,
             description: cashForm.description,
-            category: cashForm.category,
+            category: cashForm.category === resolvePettyExpenseCategory(editingPettyExpense, customPettyCategories).id ? editingPettyExpense.category : cashForm.category,
             paymentMethod: cashForm.paymentMethod,
             paymentAccount: cashForm.paymentMethod === 'qr' ? cashForm.paymentAccount : '',
-            responsible: cashForm.responsible || currentUserName,
+            responsible: cashForm.responsible,
+            beneficiaryName: cashForm.responsible,
             receipt: cashForm.receipt,
             notes: cashForm.notes,
             reason: 'Corrección de movimiento desde Caja Chica.',
@@ -4405,7 +4388,8 @@ function AccountingSection({
           category: cashForm.category,
           paymentMethod: cashForm.paymentMethod,
           paymentAccount: cashForm.paymentMethod === 'qr' ? cashForm.paymentAccount : '',
-          responsible: cashForm.responsible || currentUserName,
+          responsible: cashForm.responsible,
+          beneficiaryName: cashForm.responsible,
           receipt: cashForm.receipt,
           notes: cashForm.notes,
           linkedRentalId: linkedTransportOption?.rentalId ?? '',
@@ -5176,7 +5160,7 @@ function AccountingSection({
                   <option key={category.id} value={category.className}>{category.label}</option>
                 ))}
                 <option value="supplier">Proveedor</option>
-                <option value="other">Varios</option>
+                <option value="other">Sin clasificar</option>
               </select>
             </label>
             <label className="petty-history-search">
@@ -5225,7 +5209,8 @@ function AccountingSection({
                   <th>Fecha</th>
                   <th>Movimiento</th>
                   <th>Concepto</th>
-                  <th>Proveedor / destino</th>
+                  <th>Destino / beneficiario</th>
+                  <th>Registrado por</th>
                   <th>Tipo</th>
                   <th>Referencia</th>
                   <th>Monto</th>
@@ -5250,7 +5235,8 @@ function AccountingSection({
                         <strong>{movement.description || '-'}</strong>
                         {movement.deletedAt ? <small>Eliminado: {movement.deletionReason || 'Sin motivo registrado'}</small> : isVoided && movement.voidReason ? <small>Anulado: {movement.voidReason}</small> : null}
                       </td>
-                      <td>{movement.responsible || movement.createdBy || '-'}</td>
+                      <td>{getCashMovementBeneficiary(movement) || '-'}</td>
+                      <td>{getCashMovementRegistrant(movement)}</td>
                       <td><span className={`petty-category ${movement.historyCategory.className}`}>{movement.historyCategory.label}</span></td>
                       <td>{movement.historyReference}</td>
                       <td>
@@ -5264,7 +5250,7 @@ function AccountingSection({
                   );
                 }) : null}
                 {!pettyHistoryLoading && !pettyHistoryError && filteredPettyHistoryRows.length === 0 ? (
-                  <tr><td colSpan={9}><p className="status">No hay movimientos con esos filtros.</p></td></tr>
+                  <tr><td colSpan={10}><p className="status">No hay movimientos con esos filtros.</p></td></tr>
                 ) : null}
               </tbody>
             </table>
@@ -5707,8 +5693,8 @@ function AccountingSection({
                     <select onContextMenu={cashModal === 'expense' ? (event) => { event.preventDefault(); editPettyCategory(); } : undefined} value={cashForm.category} onChange={(event) => setCashForm((current) => ({ ...current, category: event.target.value }))}>
                       {cashModal === 'expense' ? (
                         <>
-                          {editingPettyExpense && Number(editingPettyExpense.amountBs) > 0 && !pettyExpenseCategories.some(category => category.id === cashForm.category) ? (
-                            <option value={cashForm.category}>{cashForm.category}</option>
+                          {editingPettyExpense && !pettyExpenseCategories.some(category => category.id === cashForm.category) ? (
+                            <option value={cashForm.category}>{getPettyExpenseCategory(editingPettyExpense).label || cashForm.category}</option>
                           ) : null}
                           {pettyExpenseCategories.map((category) => (
                             <option key={category.id} value={category.id}>{category.label}</option>
@@ -5756,7 +5742,7 @@ function AccountingSection({
                       ? normalizeCashDebtKind(cashForm.debtKind) === 'lia_reimbursement'
                         ? 'Quien debe reembolsar'
                         : 'A quien se debe'
-                      : cashModal === 'supplierLoan' ? 'Proveedor' : 'Responsable / destino'}
+                      : cashModal === 'supplierLoan' ? 'Proveedor' : cashModal === 'expense' ? 'Destino / beneficiario' : 'Responsable / destino'}
                     <input
                       value={cashForm.responsible}
                       onChange={(event) => setCashForm((current) => ({ ...current, responsible: event.target.value }))}
@@ -5764,6 +5750,7 @@ function AccountingSection({
                     />
                   </label>
                 </div>
+                {cashModal === 'expense' ? <label>Responsable del registro<input value={editingPettyExpense ? getCashMovementRegistrant(editingPettyExpense) : currentUserName} readOnly aria-readonly="true" /><small>Usuario que registró el movimiento.</small></label> : null}
                 {cashModal === 'debt' ? (
                   <div className="accounting-form-grid two">
                     <label>
@@ -6058,12 +6045,12 @@ function AccountingSection({
     };
     if (section === 'accounts') return {
       title: 'Cuentas de Caja Grande', subtitle: 'Ingresos y egresos por cuenta receptora.', rows: accountLedgerData.rows,
-      columns: [['Fecha', (r) => formatDate(r.createdAt)], ['Cuenta', (r) => r.accountLabel || r.paymentAccount || 'Caja física'], ['Movimiento', (r) => r.description || '-'], ['Referencia', (r) => r.reference || r.receipt || '-'], ['Ingreso', (r) => toNumber(r.amountBs) > 0 ? toNumber(r.amountBs) : 0], ['Egreso', (r) => toNumber(r.amountBs) < 0 ? Math.abs(toNumber(r.amountBs)) : 0], ['Registrado por', (r) => r.createdBy || r.responsible || '-']],
+      columns: [['Fecha', (r) => formatDate(r.createdAt)], ['Cuenta', (r) => r.accountLabel || r.paymentAccount || 'Caja física'], ['Movimiento', (r) => r.description || '-'], ['Referencia', (r) => r.reference || r.receipt || '-'], ['Ingreso', (r) => toNumber(r.amountBs) > 0 ? toNumber(r.amountBs) : 0], ['Egreso', (r) => toNumber(r.amountBs) < 0 ? Math.abs(toNumber(r.amountBs)) : 0], ['Registrado por', (r) => getCashMovementRegistrant(r)]],
       range: bigCashWorkspaceRanges.accounts,
     };
     if (section === 'receipts') return {
       title: 'Comprobantes de Caja Grande', subtitle: 'Comprobantes y recibos del período seleccionado.', rows: receiptBrowserData.rows,
-      columns: [['Fecha', (r) => formatDate(r.createdAt || r.date)], ['Tipo', (r) => r.typeLabel || r.kind || r.type || 'Comprobante'], ['Referencia', (r) => r.receiptCode || r.receipt || r.code || '-'], ['Concepto', (r) => r.description || r.title || '-'], ['Cuenta', (r) => r.accountLabel || r.paymentAccount || '-'], ['Monto', (r) => toNumber(r.amountBs || r.amount)], ['Registrado por', (r) => r.createdBy || r.responsible || '-']],
+      columns: [['Fecha', (r) => formatDate(r.createdAt || r.date)], ['Tipo', (r) => r.typeLabel || r.kind || r.type || 'Comprobante'], ['Referencia', (r) => r.receiptCode || r.receipt || r.code || '-'], ['Concepto', (r) => r.description || r.title || '-'], ['Cuenta', (r) => r.accountLabel || r.paymentAccount || '-'], ['Monto', (r) => toNumber(r.amountBs || r.amount)], ['Registrado por', (r) => getCashMovementRegistrant(r)]],
       range: bigCashWorkspaceRanges.receipts,
     };
     if (section === 'receivables') {
@@ -6083,9 +6070,9 @@ function AccountingSection({
     if (section === 'daily') return { title: 'Reporte diario de Caja Grande', subtitle: `Movimientos confirmados del ${formatDate(dailyReportDate)} entre 00:00 y 23:59 (hora Bolivia).`, rows: visibleDailyTableRows,
       columns: DAILY_CASH_COLUMNS.map((column) => [column.label, (row) => row[column.key]]), date: dailyReportDate, guaranteeApplications: dailyGuaranteeApplications, filters: dailyColumnFilters, openingBalance: dailyFundTimeline.openingBalance, range: { dateFrom: dailyReportDate, dateTo: dailyReportDate } };
     if (section === 'voided') return { title: 'Movimientos anulados de Caja Grande', subtitle: 'Historial separado de movimientos anulados.', rows: voidedBigCashRows,
-      columns: [['Fecha', (r) => formatDate(r.createdAt)], ['Concepto', (r) => r.description || '-'], ['Referencia', (r) => getMovementReference(r)], ['Medio', (r) => getPaymentMethodMeta(r.paymentMethod).label], ['Responsable', (r) => r.responsible || r.createdBy || '-'], ['Recibo', (r) => r.receiptCode || r.receipt || '-'], ['Monto original', (r) => Math.abs(toNumber(r.amountBs))], ['Motivo anulación', (r) => r.voidReason || '-']], range: bigCashWorkspaceRanges.voided };
+      columns: [['Fecha', (r) => formatDate(r.createdAt)], ['Concepto', (r) => r.description || '-'], ['Referencia', (r) => getMovementReference(r)], ['Medio', (r) => getPaymentMethodMeta(r.paymentMethod).label], ['Responsable', (r) => getCashMovementBeneficiary(r) || '-'], ['Recibo', (r) => r.receiptCode || r.receipt || '-'], ['Monto original', (r) => Math.abs(toNumber(r.amountBs))], ['Motivo anulación', (r) => r.voidReason || '-']], range: bigCashWorkspaceRanges.voided };
     return { title: 'Movimientos de Caja Grande', subtitle: 'Libro de movimientos según filtros actuales.', rows: filteredBigCashRows,
-      columns: [['Fecha', (r) => formatDate(r.createdAt)], ['Concepto', (r) => r.description || '-'], ['Referencia', (r) => getMovementReference(r)], ['Tipo', (r) => r.category || r.type || '-'], ['Medio', (r) => getPaymentMethodMeta(r.paymentMethod).label], ['Responsable', (r) => r.responsible || r.createdBy || '-'], ['Recibo', (r) => r.receipt || '-'], ['Monto', (r) => toNumber(r.amountBs)]], range: bigCashWorkspaceRanges.movements };
+      columns: [['Fecha', (r) => formatDate(r.createdAt)], ['Concepto', (r) => r.description || '-'], ['Referencia', (r) => getMovementReference(r)], ['Tipo', (r) => r.category || r.type || '-'], ['Medio', (r) => getPaymentMethodMeta(r.paymentMethod).label], ['Responsable', (r) => getCashMovementBeneficiary(r) || '-'], ['Recibo', (r) => r.receipt || '-'], ['Monto', (r) => toNumber(r.amountBs)]], range: bigCashWorkspaceRanges.movements };
   };
 
   const getPettyReportDefinition = async (section) => {
@@ -6094,10 +6081,10 @@ function AccountingSection({
     if (isDigitalPetty && section === 'expenses') return {
       title: `Caja Digital - ${digitalBank === 'all' ? 'Todos los bancos' : digitalBank}`,
       subtitle: `Saldo actual total digital: ${formatBs(digitalLedger.totalBs)}. Saldos acumulados con historial completo.`, rows: rawRows, range,
-      columns: [['Fecha', r => formatDateTime(r.createdAt)], ['Recibo', r => r.receipt || r.receiptCode || '-'], ['Cliente', r => r.customerLabel], ['Referencia', r => r.referenceLabel], ['Concepto', r => r.description], ['Banco', r => r.bank], ['Registrado por', r => r.createdBy || r.responsible || '-'], ['Ingreso', r => Math.max(0, r.amountBs)], ['Egreso', r => Math.max(0, -r.amountBs)], ['Saldo banco', r => r.bankBalanceBs], ['Saldo total digital', r => r.digitalBalanceBs]],
+      columns: [['Fecha', r => formatDateTime(r.createdAt)], ['Recibo', r => r.receipt || r.receiptCode || '-'], ['Cliente', r => r.customerLabel], ['Referencia', r => r.referenceLabel], ['Concepto', r => r.description], ['Banco', r => r.bank], ['Registrado por', r => getCashMovementRegistrant(r)], ['Ingreso', r => Math.max(0, r.amountBs)], ['Egreso', r => Math.max(0, -r.amountBs)], ['Saldo banco', r => r.bankBalanceBs], ['Saldo total digital', r => r.digitalBalanceBs]],
     };
     if (section === 'expenses') return { title: `Movimientos de ${pettyLabel}`, subtitle: 'Ingresos y egresos propios según filtros actuales.', rows: rawRows,
-      columns: [['Fecha', (r) => formatDate(r.createdAt)], ['Concepto', (r) => r.description || '-'], ['Proveedor / Destino', (r) => r.responsible || r.createdBy || '-'], ['Categoría', (r) => getPettyExpenseCategory(r).label], ['Medio / Banco', (r) => getPaymentMethodLabel(r)], ['Comprobante', (r) => r.receipt || '-'], ['Registrado por', (r) => r.createdBy || r.responsible || '-'], ['Monto', (r) => toNumber(r.amountBs)], ['Fondo', (r) => r.fundBalanceBs ?? '—']], range };
+      columns: [['Fecha', (r) => formatDate(r.createdAt)], ['Concepto', (r) => r.description || '-'], ['Proveedor / Destino', (r) => getCashMovementBeneficiary(r) || '-'], ['Categoría', (r) => getPettyExpenseCategory(r).label], ['Medio / Banco', (r) => getPaymentMethodLabel(r)], ['Comprobante', (r) => r.receipt || '-'], ['Registrado por', (r) => getCashMovementRegistrant(r)], ['Monto', (r) => toNumber(r.amountBs)], ['Fondo', (r) => r.fundBalanceBs ?? '—']], range };
     if (section === 'advances') return { title: 'Adelantos al personal', subtitle: `Adelantos pagados desde ${pettyLabel}.`, rows: rawRows,
       columns: [['Fecha', (r) => formatDate(r.createdAt)], ['Trabajador', (r) => r.responsible || '-'], ['CI', (r) => String(r.receipt || '').replace(/^CI\s*/i, '').trim() || '-'], ['Medio / Banco', (r) => getPaymentMethodLabel(r)], ['Concepto', (r) => r.description || '-'], ['Registrado por', (r) => getPersonnelAdvanceRegisteredBy(r)], ['Monto', (r) => toNumber(r.amountBs)], ['Fondo', (r) => r.fundBalanceBs ?? '—']], range };
     if (section === 'suppliers') {
@@ -7919,7 +7906,7 @@ function AccountingSection({
             <div className="bigcash-toolbar">
               <label>
                 <select value={bigCashTypeFilter} onChange={(event) => setBigCashTypeFilter(event.target.value)}>
-                  <option value="all">Todos los tipos</option>
+                  <option value="all">Todas las categorías</option>
                   <option value="income">Ingresos operativos</option>
                   <option value="guarantee">Garantías retenidas</option>
                   <option value="transfer">Retiros</option>
@@ -8542,7 +8529,7 @@ function AccountingSection({
 
             <div className="petty-toolbar">
               <label>
-                <select value={pettyCashTypeFilter} onChange={(event) => setPettyCashTypeFilter(event.target.value)}>
+                <select aria-label="Filtrar por categoría" value={pettyCashTypeFilter} onChange={(event) => setPettyCashTypeFilter(event.target.value)}>
                   <option value="all">Todos los tipos</option>
                   {pettyExpenseCategories.map((category) => (
                     <option key={category.id} value={category.className}>{category.label}</option>
@@ -8555,7 +8542,7 @@ function AccountingSection({
                 <input
                   value={pettyCashQuery}
                   onChange={(event) => setPettyCashQuery(event.target.value)}
-                  placeholder="Buscar concepto, proveedor..."
+                  placeholder="Buscar palabras, persona, concepto o comprobante..."
                 />
                 <MiniIcon kind="search" />
               </label>
@@ -8585,12 +8572,7 @@ function AccountingSection({
                   </tr> : null}
                   {pagedPettyExpenseRows.map((movement, index) => {
                     const category = getPettyExpenseCategory(movement);
-                    const isPersonnelAdvanceMovement =
-                      normalizeText(movement?.accountingTag) === 'personnel_advance'
-                      || (!normalizeText(movement?.category).startsWith('petty_custom_') && normalizeText(movement?.category).includes('adelanto'));
-                    const registeredBy = isPersonnelAdvanceMovement
-                      ? getPersonnelAdvanceRegisteredBy(movement)
-                      : movement.createdBy || movement.responsible || '-';
+                    const registeredBy = getCashMovementRegistrant(movement);
                     const hasTransportExpense = toNumber(movement?.transportExpenseBs) > 0
                       || String(movement?.accountingTag ?? '') === 'transport_expense'
                       || (
@@ -8618,7 +8600,7 @@ function AccountingSection({
                             </small>
                           ) : null}
                         </td>
-                        <td>{movement.responsible || movement.createdBy || 'Varios'}</td>
+                        <td>{getCashMovementBeneficiary(movement) || '-'}</td>
                         <td><strong>{movement.receipt || movement.receiptCode || '—'}</strong><small>{registeredBy}</small></td>
                         <td className="petty-flow-method"><span className="petty-method-badge">{getPaymentMethodLabel({ ...movement, paymentMethod: movement.paymentMethod || 'efectivo' })}</span></td>
                         <td className="petty-flow-money value-green">{movement.amountBs > 0 ? <span className="petty-amount-badge is-income">+ {formatBs(movement.amountBs)}</span> : <span className="petty-empty-amount">—</span>}</td>
@@ -9066,7 +9048,7 @@ function AccountingSection({
                   <td>{movement.description}</td>
                   <td>{getMovementReference(movement)}</td>
                   <td className="amount">{formatBs(movement.amountBs)}</td>
-                  <td>{movement.responsible || movement.createdBy || '-'}</td>
+                  <td>{getCashMovementBeneficiary(movement) || '-'}</td>
                 </tr>
               ))}
               {bigCashIncomeRows.length === 0 ? <tr><td colSpan={5}><p className="status">Sin ingresos registrados.</p></td></tr> : null}
@@ -9093,7 +9075,7 @@ function AccountingSection({
                   <td>{formatDate(movement.createdAt)}</td>
                   <td>{movement.description}</td>
                   <td className="negative amount">{formatBs(Math.abs(movement.amountBs))}</td>
-                  <td>{movement.responsible || movement.createdBy || '-'}</td>
+                  <td>{getCashMovementBeneficiary(movement) || '-'}</td>
                 </tr>
               ))}
               {pettyTransfersRows.length === 0 ? <tr><td colSpan={4}><p className="status">Sin movimientos registrados.</p></td></tr> : null}
@@ -9120,7 +9102,7 @@ function AccountingSection({
                   <td>{getHourLabel(movement.createdAt)}</td>
                   <td>{movement.description}</td>
                   <td className="negative amount">{formatBs(Math.abs(movement.amountBs))}</td>
-                  <td>{movement.responsible || movement.createdBy || '-'}</td>
+                  <td>{getCashMovementBeneficiary(movement) || '-'}</td>
                 </tr>
               ))}
               {dayPettyExpensesRows.length === 0 ? <tr><td colSpan={4}><p className="status">Sin gastos registrados.</p></td></tr> : null}

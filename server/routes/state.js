@@ -1,3 +1,5 @@
+import { matchesPettyExpenseCategory, matchesPettyMovementQuery } from '../../src/utils/pettyExpenseCategories.js';
+import { getCashMovementBeneficiary, getCashMovementRegistrant, getCashMovementRegistrantId } from '../../src/utils/cashMovementParties.js';
 import { listAttendanceSlips, readAttendanceSlip, deleteAttendanceSlip } from '../storage/attendanceSlipStore.js';
 import { getDailyGuaranteeApplications } from '../../src/utils/dailyGuaranteeApplications.js';
 import vipPrepaidRouter from './vipPrepaid.js';
@@ -170,7 +172,7 @@ const summarizeAccountingMovement = (movement = {}) => {
     'replacedByMovementId', 'replacementOfMovementId', 'linkedRentalId',
     'linkedContractId', 'linkedOrderCode', 'contractCode', 'orderCode', 'reference',
     'accountingTag', 'transportRevenueBs', 'transportExpenseBs', 'createdAt',
-    'createdByName', 'userName', 'collectionTarget', 'damageCollectedBs',
+    'createdByName', 'createdById', 'userName', 'userId', 'registeredById', 'registeredByName', 'beneficiaryName', 'collectionTarget', 'damageCollectedBs',
     'collectionTargets', 'collectionBreakdown', 'receiptDetail', 'receivedAmountBs',
     'receiptCustomerName', 'receiptIssuedAt', 'cashLedgerSequence', 'cashRegisteredAt', 'cashEffectiveDate',
     'contractAllocationBs', 'guaranteeAllocationBs', 'surplusAllocationBs',
@@ -1789,7 +1791,11 @@ const buildDirectMovement = (state, payload = {}) => {
     category: String(payload.category ?? '').trim(),
     paymentMethod: directPaymentMethod(payload.paymentMethod),
     paymentAccount: directPaymentAccount(payload.paymentMethod, payload.paymentAccount),
-    responsible: String(payload.responsible ?? payload.createdBy ?? 'Sistema').trim() || 'Sistema',
+    responsible: payload.cashBoxType === 'PETTY_CASH' ? String(payload.beneficiaryName ?? payload.responsible ?? '').trim() : String(payload.responsible ?? payload.createdBy ?? 'Sistema').trim() || 'Sistema',
+    beneficiaryName: String(payload.beneficiaryName ?? payload.responsible ?? '').trim(),
+    registeredByName: String(payload.registeredByName ?? payload.createdByName ?? payload.createdBy ?? 'Sistema').trim(),
+    registeredById: payload.registeredById ?? payload.createdById ?? payload.userId ?? null,
+    createdById: payload.createdById ?? payload.userId ?? null,
     receipt: String(payload.receipt ?? '').trim(),
     receiptCode: String(payload.receiptCode ?? nextDirectReceiptCode(state)).trim(),
     notes: String(payload.notes ?? '').trim(),
@@ -4549,6 +4555,14 @@ router.post('/__copetin_db/cash/movement', async (req, res, next) => {
 
     let responseData = null;
     const result = await updateStateSnapshot((state) => {
+      if (payload.cashBoxType === 'PETTY_CASH' && payload.userId) {
+        const actor = (state.users ?? []).find(user => String(user.id) === String(payload.userId) && !user.deletedAt && String(user.status ?? 'active') === 'active');
+        if (!actor) throw Object.assign(new Error('Usuario de registro no disponible.'), { statusCode: 403 });
+        payload.createdBy = actor.fullName || actor.username;
+        payload.createdByName = payload.createdBy;
+        payload.registeredByName = payload.createdBy;
+        payload.registeredById = actor.id;
+      }
       state.cashMovements = Array.isArray(state.cashMovements) ? state.cashMovements : [];
       state.cashSessions = Array.isArray(state.cashSessions) ? state.cashSessions : [];
 
@@ -4849,7 +4863,7 @@ router.patch('/__copetin_db/cash/petty-expense/:movementId', async (req, res, ne
         createdAt: movement.createdAt, receiptIssuedAt: movement.receiptIssuedAt,
         amountBs: movement.amountBs, description: movement.description, category: movement.category,
         paymentMethod: movement.paymentMethod, paymentAccount: movement.paymentAccount,
-        responsible: movement.responsible, receipt: movement.receipt, notes: movement.notes,
+        responsible: movement.responsible, beneficiaryName: movement.beneficiaryName, registeredByName: getCashMovementRegistrant(movement), receipt: movement.receipt, notes: movement.notes,
       };
       movement.amountBs = isIncome ? amountBs : -amountBs;
       if (expenseDate) {
@@ -4860,7 +4874,11 @@ router.patch('/__copetin_db/cash/petty-expense/:movementId', async (req, res, ne
       movement.category = String(payload.category ?? movement.category ?? 'varios').trim();
       movement.paymentMethod = directPaymentMethod(payload.paymentMethod ?? movement.paymentMethod);
       movement.paymentAccount = directPaymentAccount(movement.paymentMethod, payload.paymentAccount ?? movement.paymentAccount);
-      movement.responsible = String(payload.responsible ?? movement.responsible ?? '').trim();
+      // Attribution is immutable; editing changes the beneficiary independently.
+      movement.registeredByName = getCashMovementRegistrant(movement);
+      movement.registeredById = getCashMovementRegistrantId(movement);
+      movement.beneficiaryName = String(payload.beneficiaryName ?? payload.responsible ?? getCashMovementBeneficiary(movement)).trim();
+      movement.responsible = movement.beneficiaryName;
       movement.receipt = String(payload.receipt ?? movement.receipt ?? '').trim();
       movement.notes = String(payload.notes ?? movement.notes ?? '').trim();
       movement.editedAt = now;
@@ -7541,25 +7559,6 @@ router.get('/__copetin_db/accounting/petty-sector', async (req, res, next) => {
       if ((state.settings?.accounting?.pettyExpenseCategories ?? []).some(row => row.id === movement.category)) return false;
       return category.includes('adelanto') || tag === 'personnel_advance';
     };
-    const expenseCategory = (movement) => {
-      const custom = (state.settings?.accounting?.pettyExpenseCategories ?? []).find(row => row.id === movement.category);
-      if (custom) return custom.id;
-      const text = `${normalizeValue(movement?.category)} ${normalizeValue(movement?.description)}`;
-      if (text.includes('servicio') || text.includes('luz') || text.includes('agua') || text.includes('internet')) return 'services';
-      if (text.includes('aliment') || text.includes('almuerzo') || text.includes('comida') || text.includes('refrigerio')) return 'food';
-      if (text.includes('taxi') || text.includes('pasaje') || text.includes('movilidad') || text.includes('transporte')) return 'mobility';
-      if (text.includes('mante') || text.includes('camion') || text.includes('reparacion')) return 'maintenance';
-      if (text.includes('compra')) return 'purchase';
-      if (isAdvance(movement)) return 'advance';
-      if (text.includes('limpieza') || text.includes('detergente')) return 'cleaning';
-      if (text.includes('interes')) return 'interest';
-      if (text.includes('eess') || text.includes('monica') || text.includes('combustible') || text.includes('gasolina')) return 'fuel';
-      if (text.includes('sueldo') || text.includes('salario')) return 'payroll';
-      if (text.includes('proveedor') || text.includes('supplier')) return 'supplier';
-      if (text.includes('varios') || text.includes('otro')) return 'misc';
-      return 'other';
-    };
-
     const channel = ['cash', 'digital'].includes(req.query.channel) ? req.query.channel : null;
     const pettyMovements = reflectDigitalContractCash(state.cashMovements ?? [])
       // Los eliminados siguen visibles en Caja Chica como historial tachado,
@@ -7613,10 +7612,8 @@ router.get('/__copetin_db/accounting/petty-sector', async (req, res, next) => {
           if (movementFilter === 'voided' && !isVoided(row)) return false;
           if (movementFilter === 'transport' && (!transport || isVoided(row))) return false;
         }
-        if (['expenses', 'history'].includes(sector) && categoryFilter !== 'all' && expenseCategory(row) !== categoryFilter) return false;
-        if (!search) return true;
-        return [row?.description, row?.receipt, row?.receiptCode, row?.responsible, row?.createdBy, row?.category, row?.notes, row?.personName, row?.supplierName, row?.loanCode, row?.paymentAccount]
-          .some((value) => normalizeValue(value).includes(normalizeValue(search)));
+        if (['expenses', 'history'].includes(sector) && categoryFilter !== 'all' && !matchesPettyExpenseCategory(row, categoryFilter, state.settings?.accounting?.pettyExpenseCategories)) return false;
+        return matchesPettyMovementQuery(row, search, state.settings?.accounting?.pettyExpenseCategories);
       })
       .sort((a, b) => sector === 'history' ? compareCashLedgerOrder(b, a) : sector === 'expenses' ? compareCashLedgerOrder(a, b)
         : new Date(b?.createdAt ?? b?.debtDate ?? b?.requestDate ?? 0) - new Date(a?.createdAt ?? a?.debtDate ?? a?.requestDate ?? 0));

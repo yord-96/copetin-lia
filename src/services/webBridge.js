@@ -1,3 +1,4 @@
+import { getCashMovementRegistrant, getCashMovementBeneficiary } from '../utils/cashMovementParties.js';
 import { compareCashLedgerOrder } from '../utils/cashLedgerOrder.js';
 import { isGuaranteeDamageApplication } from '../utils/dailyGuaranteeApplications.js';
 import { getVipAvailableBalance, syncVoidedVipLedger } from '../utils/vipPrepaidLedger.js';
@@ -5320,9 +5321,9 @@ const buildCashReceiptHtml = ({ state, movement, printedByName = '' }) => {
     ? String(rawObservation).replace(/OS-\d+/gi, `Contrato ${contractCode}`)
     : rawObservation;
   const contextReferenceLabel = isPersonnelAdvance ? 'CI trabajador' : 'Contrato';
-  const contextResponsibleLabel = isPersonnelAdvance ? 'Registrado por' : 'Resp. contrato';
-  const contextResponsibleValue = isPersonnelAdvance ? effectiveMovementCreator || 'Administracion' : contractResponsible;
-  const receiptUserHeader = isGuaranteeDamageApplication ? 'Registrado por' : isPersonnelAdvance ? 'Trabajador' : 'Usuario que cobra';
+  const contextResponsibleLabel = isPersonnelAdvance || cashBoxType === CASH_BOX_TYPES.PETTY_CASH ? 'Registrado por' : 'Resp. contrato';
+  const contextResponsibleValue = cashBoxType === CASH_BOX_TYPES.PETTY_CASH ? getCashMovementRegistrant(movement) : isPersonnelAdvance ? effectiveMovementCreator || 'Administracion' : contractResponsible;
+  const receiptUserHeader = isGuaranteeDamageApplication ? 'Registrado por' : isPersonnelAdvance ? 'Trabajador' : cashBoxType === CASH_BOX_TYPES.PETTY_CASH ? 'Destino / beneficiario' : 'Usuario que cobra';
   const paymentMethodLabel = isGuaranteeDamageApplication
     ? 'Garantia retenida'
     : normalizePaymentMethod(movement.paymentMethod) === 'qr' && movement.paymentAccount
@@ -19549,7 +19550,7 @@ const createWebBridge = () => ({
               <td>${escapeHtml(reference)}</td>
               <td class="money income">${!voided && amountBs > 0 ? formatBs(amountBs) : '-'}</td>
               <td class="money expense">${!voided && amountBs < 0 ? formatBs(Math.abs(amountBs)) : '-'}</td>
-              <td>${escapeHtml(movement.responsible || movement.createdBy || '-')}</td>
+              <td>${escapeHtml(requestedCashBoxType === CASH_BOX_TYPES.PETTY_CASH ? getCashMovementBeneficiary(movement) || '-' : movement.responsible || movement.createdBy || '-')}</td>${requestedCashBoxType === CASH_BOX_TYPES.PETTY_CASH ? `<td>${escapeHtml(getCashMovementRegistrant(movement))}</td>` : ''}
               ${requestedCashBoxType === CASH_BOX_TYPES.PETTY_CASH ? `<td>${voided || movement.deletedAt ? '—' : formatBs(movement.fundBalanceBs ?? pettyTimeline.byMovementId.get(String(movement.id))?.totalBs ?? 0)}</td>` : ''}
             </tr>`;
           },
@@ -19615,8 +19616,8 @@ const createWebBridge = () => ({
               <article><small>Anulados / eliminados</small><strong>${movements.filter(row => isVoidedCashMovement(row) || row.deletedAt).length}</strong></article>
             </section>
             <table>
-              <thead><tr><th>N.</th><th>Fecha</th><th>Movimiento</th><th>Concepto</th><th>Referencia</th><th>Ingreso</th><th>Egreso</th><th>Responsable</th>${requestedCashBoxType === CASH_BOX_TYPES.PETTY_CASH ? '<th>Fondo</th>' : ''}</tr></thead>
-              <tbody>${rows || `<tr><td colspan="${requestedCashBoxType === CASH_BOX_TYPES.PETTY_CASH ? 9 : 8}">Sin movimientos en el periodo seleccionado.</td></tr>`}</tbody>
+              <thead><tr><th>N.</th><th>Fecha</th><th>Movimiento</th><th>Concepto</th><th>Referencia</th><th>Ingreso</th><th>Egreso</th><th>${requestedCashBoxType === CASH_BOX_TYPES.PETTY_CASH ? 'Destino / beneficiario' : 'Responsable'}</th>${requestedCashBoxType === CASH_BOX_TYPES.PETTY_CASH ? '<th>Registrado por</th>' : ''}${requestedCashBoxType === CASH_BOX_TYPES.PETTY_CASH ? '<th>Fondo</th>' : ''}</tr></thead>
+              <tbody>${rows || `<tr><td colspan="${requestedCashBoxType === CASH_BOX_TYPES.PETTY_CASH ? 10 : 8}">Sin movimientos en el periodo seleccionado.</td></tr>`}</tbody>
             </table>
             <footer><span>Documento generado por El Copetin Administrativo</span><span>${escapeHtml(cashBoxLabel)} | ${escapeHtml(periodLabel)}</span></footer>
             <div class="actions"><button type="button" onclick="window.print()">Imprimir / guardar PDF</button></div>

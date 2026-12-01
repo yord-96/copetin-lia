@@ -36,3 +36,28 @@ export function addPettyExpenseCategory(customCategories, rawLabel) {
   const category = { id, label, className: id, aliases: [] };
   return { category, categories: [...categories, category], created: true };
 }
+
+// Resolve old labels and current IDs once for tables, forms, filters and reports.
+export function resolvePettyExpenseCategory(movement, customCategories = []) {
+  const categories = getPettyExpenseCategories(customCategories);
+  const raw = String(movement?.category ?? '').trim();
+  const normalized = key(raw);
+  const exact = categories.find(row => [row.id, row.label, ...(row.aliases ?? [])].some(value => key(value) === normalized));
+  if (normalized && exact) return exact;
+  // An advance is more specific than salary. Match the stored category before the description.
+  const ordered = [...categories].sort((a, b) => Number(b.id === 'anticipo_sueldos') - Number(a.id === 'anticipo_sueldos'));
+  const match = text => ordered.find(row => !row.id.startsWith('petty_custom_') && [row.id, ...(row.aliases ?? [])].some(alias => text.includes(key(alias))));
+  const found = normalized && match(normalized) || match(key(movement?.description));
+  if (found) return found;
+  if (normalized.includes('proveedor') || normalized.includes('supplier')) return { id: 'pago_proveedor', label: 'Proveedor', className: 'supplier', aliases: [] };
+  return { id: raw || 'varios', label: raw || 'Varios', className: raw ? 'other' : 'misc', aliases: [] };
+}
+export function matchesPettyExpenseCategory(row, filter, customCategories = []) {
+  if (!filter || filter === 'all') return true;
+  const category = resolvePettyExpenseCategory(row, customCategories);
+  return [category.id, category.className, category.label].some(value => key(value) === key(filter));
+}
+export function matchesPettyMovementQuery(row, query, customCategories = []) {
+  const text = key([row.description, row.receipt, row.receiptCode, row.responsible, row.beneficiaryName, row.registeredByName, row.createdByName, row.userName, row.createdBy, row.category, resolvePettyExpenseCategory(row, customCategories).label, row.notes, row.personName, row.supplierName, row.loanCode, row.paymentAccount, row.contractCode, row.orderCode, row.linkedOrderCode, row.customerLabel, row.referenceLabel, row.bank].filter(Boolean).join(' '));
+  return key(query).split('_').filter(Boolean).every(token => text.includes(token));
+}

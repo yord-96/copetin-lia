@@ -1854,6 +1854,9 @@ export const useAppController = () => {
     try {
       const created = await api.cash.createManualMovement({
         ...payload,
+        userId: currentUser?.id,
+        createdBy: getCurrentUserTrace().createdByName,
+        createdByName: getCurrentUserTrace().createdByName,
         clientOperationId: payload?.clientOperationId
           || (typeof crypto !== 'undefined' && crypto.randomUUID ? crypto.randomUUID() : `cash-${Date.now()}-${Math.random().toString(16).slice(2)}`),
       });

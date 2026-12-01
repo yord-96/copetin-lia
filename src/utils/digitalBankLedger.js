@@ -1,8 +1,8 @@
+import { matchesPettyMovementQuery } from './pettyExpenseCategories.js';
 import { compareCashLedgerOrder, getCashEffectiveDate } from './cashLedgerOrder.js';
 import { isActivePettyCashMovement } from './pettyCashFund.js';
 
 const round = value => Math.round(value * 100) / 100;
-const normalize = value => String(value ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
 export function buildDigitalBankLedger(movements, { bank = 'all', dateFrom = '', dateTo = '', query = '', category = 'all' } = {}) {
   const balances = {};
   let totalBs = 0;
@@ -19,7 +19,7 @@ export function buildDigitalBankLedger(movements, { bank = 'all', dateFrom = '',
       const date = getCashEffectiveDate(row);
       return (bank === 'all' || row.bank === bank) && (!dateFrom || date >= dateFrom) && (!dateTo || date <= dateTo)
         && (category === 'all' || row.categoryClass === category)
-        && (!query || normalize([row.description, row.customerLabel, row.referenceLabel, row.receipt, row.receiptCode, row.createdBy, row.responsible, row.bank].join(' ')).includes(normalize(query)));
+        && matchesPettyMovementQuery(row, query);
     });
   return { rows, balances, totalBs, incomeBs: round(rows.reduce((sum, row) => sum + Math.max(0, Number(row.amountBs) || 0), 0)), expenseBs: round(rows.reduce((sum, row) => sum + Math.max(0, -Number(row.amountBs) || 0), 0)) };
 }

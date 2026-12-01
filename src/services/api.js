@@ -4,7 +4,7 @@ import { reflectDigitalContractCash } from '../utils/digitalContractCash.js';
 import { buildPettyCashFundTimeline } from '../utils/pettyCashFund.js';
 import { matchesPettyCashChannel } from '../utils/pettyCashChannel.js';
 import { compareCashLedgerOrder } from '../utils/cashLedgerOrder.js';
-import { addPettyExpenseCategory, renamePettyExpenseCategory } from '../utils/pettyExpenseCategories.js';
+import { addPettyExpenseCategory, renamePettyExpenseCategory, matchesPettyExpenseCategory, matchesPettyMovementQuery } from '../utils/pettyExpenseCategories.js';
 import { getWebBridge, getWebRuntimeInfo, WEB_DB_STORAGE_KEY } from './webBridge.js';
 import { buildContractCollectionGroups } from '../utils/contractCollectionGroups.js';
 import { buildInventoryKardexRows, filterInventoryKardexMovements, getMovementAvailableDelta, getMovementPhysicalDelta } from '../utils/inventoryKardex.js';
@@ -4675,6 +4675,11 @@ export const api = {
           }
         }
         rows = Array.isArray(rows) ? rows : [];
+        if (['expenses', 'history'].includes(normalizedSector)) {
+          const { settings } = await callBridge('settings', 'get', false);
+          const custom = settings?.accounting?.pettyExpenseCategories ?? [];
+          rows = rows.filter(row => matchesPettyExpenseCategory(row, filters.category, custom) && matchesPettyMovementQuery(row, filters.query, custom));
+        }
         if (normalizedSector === 'debts') rows = rows.filter(row => matchesPettyCashChannel(row, filters.channel));
         rows.sort((a, b) => normalizedSector === 'history' ? compareCashLedgerOrder(b, a) : normalizedSector === 'expenses' ? compareCashLedgerOrder(a, b)
           : new Date(b?.createdAt ?? b?.debtDate ?? b?.requestDate ?? 0) - new Date(a?.createdAt ?? a?.debtDate ?? a?.requestDate ?? 0));
