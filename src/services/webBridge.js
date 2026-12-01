@@ -1,3 +1,4 @@
+import { compareCashLedgerOrder } from '../utils/cashLedgerOrder.js';
 import { isGuaranteeDamageApplication } from '../utils/dailyGuaranteeApplications.js';
 import { getVipAvailableBalance, syncVoidedVipLedger } from '../utils/vipPrepaidLedger.js';
 import { syncContractCashCollection } from '../utils/contractCashCollection.js';
@@ -19505,12 +19506,12 @@ const createWebBridge = () => ({
         .filter((movement) => isInRange(movement.createdAt, fromDate, toDate))
         .filter((movement) => !requestedCashBoxType || normalizeCashBoxType(movement.cashBoxType) === requestedCashBoxType)
         .filter((movement) => requestedIds.size === 0 || requestedIds.has(String(movement.id)))
-        .sort((a, b) => new Date(a.createdAt) - new Date(b.createdAt));
+        .sort((a, b) => requestedCashBoxType === CASH_BOX_TYPES.PETTY_CASH ? compareCashLedgerOrder(a, b) : new Date(a.createdAt) - new Date(b.createdAt));
 
       const title = String(payload?.title ?? '').trim()
         || (requestedCashBoxType === CASH_BOX_TYPES.PETTY_CASH ? 'Libro de Caja Chica' : 'Libro de Caja Grande');
       const cashBoxLabel = requestedCashBoxType === CASH_BOX_TYPES.PETTY_CASH ? 'Caja Chica' : 'Caja Grande';
-      const validMovements = movements.filter((movement) => !isVoidedCashMovement(movement));
+      const validMovements = movements.filter((movement) => !movement.deletedAt && !isVoidedCashMovement(movement) && !isArchivedAccountingRecord(movement));
       const totalIncomeBs = validMovements.reduce(
         (sum, movement) => sum + Math.max(0, Number(movement.amountBs ?? 0)),
         0,
@@ -19531,7 +19532,7 @@ const createWebBridge = () => ({
         .map(
           (movement, index) => {
             const amountBs = Number(movement.amountBs ?? 0);
-            const voided = isVoidedCashMovement(movement);
+            const voided = isVoidedCashMovement(movement) || Boolean(movement.deletedAt);
             const isGuarantee = String(movement.type ?? '').toLowerCase() === 'ingreso_garantia';
             const movementLabel = isGuarantee
               ? 'Garantia retenida'
@@ -19543,7 +19544,7 @@ const createWebBridge = () => ({
             <tr>
               <td>${index + 1}</td>
               <td>${escapeHtml(formatDateTime(movement.createdAt))}</td>
-              <td><span class="movement ${voided ? 'voided' : ''}">${escapeHtml(voided ? 'Anulado' : movementLabel)}</span></td>
+              <td><span class="movement ${voided ? 'voided' : ''}">${escapeHtml(movement.deletedAt ? 'Eliminado' : voided ? 'Anulado' : movementLabel)}</span></td>
               <td><strong>${escapeHtml(movement.description || '-')}</strong>${movement.notes ? `<small>${escapeHtml(movement.notes)}</small>` : ''}</td>
               <td>${escapeHtml(reference)}</td>
               <td class="money income">${!voided && amountBs > 0 ? formatBs(amountBs) : '-'}</td>
@@ -19611,7 +19612,7 @@ const createWebBridge = () => ({
               <article><small>Ingresos / reposiciones</small><strong class="income">${formatBs(totalIncomeBs)}</strong></article>
               <article><small>Egresos / gastos</small><strong class="expense">${formatBs(totalExpenseBs)}</strong></article>
               <article><small>Movimiento neto</small><strong>${formatBs(totalIncomeBs - totalExpenseBs)}</strong></article>
-              <article><small>Anulados</small><strong>${movements.filter(isVoidedCashMovement).length}</strong></article>
+              <article><small>Anulados / eliminados</small><strong>${movements.filter(row => isVoidedCashMovement(row) || row.deletedAt).length}</strong></article>
             </section>
             <table>
               <thead><tr><th>N.</th><th>Fecha</th><th>Movimiento</th><th>Concepto</th><th>Referencia</th><th>Ingreso</th><th>Egreso</th><th>Responsable</th>${requestedCashBoxType === CASH_BOX_TYPES.PETTY_CASH ? '<th>Fondo</th>' : ''}</tr></thead>

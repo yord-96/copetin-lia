@@ -4380,7 +4380,7 @@ export const api = {
         const response = await fetch(getServerStateUrl('/documents/render-pdf'), {
           method: 'POST', cache: 'no-store', signal: controller.signal,
           headers: getInternalHeaders({ 'Content-Type': 'application/json' }),
-          body: JSON.stringify({ html, fileName, baseUrl: window.location.origin, actorId, slip }),
+          body: JSON.stringify({ html, fileName, baseUrl: window.location.origin }),
         });
         if (!response.ok) throw await createServerStateError(response, 'No se pudo generar el reporte.');
         const blob = await response.blob();
@@ -4676,7 +4676,7 @@ export const api = {
         }
         rows = Array.isArray(rows) ? rows : [];
         if (normalizedSector === 'debts') rows = rows.filter(row => matchesPettyCashChannel(row, filters.channel));
-        rows.sort((a, b) => normalizedSector === 'expenses' ? compareCashLedgerOrder(a, b)
+        rows.sort((a, b) => normalizedSector === 'history' ? compareCashLedgerOrder(b, a) : normalizedSector === 'expenses' ? compareCashLedgerOrder(a, b)
           : new Date(b?.createdAt ?? b?.debtDate ?? b?.requestDate ?? 0) - new Date(a?.createdAt ?? a?.debtDate ?? a?.requestDate ?? 0));
         return {
           sector: normalizedSector,
@@ -4854,7 +4854,7 @@ export const api = {
         const response = await fetch(getServerStateUrl('/documents/render-pdf'), {
           method: 'POST', cache: 'no-store', signal: controller.signal,
           headers: getInternalHeaders({ 'Content-Type': 'application/json' }),
-          body: JSON.stringify({ html, fileName, baseUrl: window.location.origin }),
+          body: JSON.stringify({ html, fileName, baseUrl: window.location.origin, actorId, slip }),
         });
         if (!response.ok) throw await createServerStateError(response, 'No se pudo generar la boleta. Tus datos siguen en el formulario.');
         const blob = await response.blob();

@@ -4,6 +4,20 @@ export const isPettyCashRow = row => String(row?.cashBoxType ?? '').toUpperCase(
 export const isActivePettyCashMovement = row => isPettyCashRow(row) && !row.deletedAt && !row.voidedAt
   && row.receiptStatus !== 'anulado' && row.accountingPeriodStatus !== 'archived' && !row.accountingArchivedAt;
 
+// Keep audit rows visible, but use the same active-record rule as the fund.
+export function summarizePettyCashHistory(rows = []) {
+  let income = 0, expenses = 0, voidedCount = 0, deletedCount = 0;
+  for (const row of rows) {
+    if (row.deletedAt) deletedCount++;
+    else if (row.voidedAt || String(row.receiptStatus ?? '').toLowerCase() === 'anulado') voidedCount++;
+    if (!isActivePettyCashMovement(row)) continue;
+    const cents = Math.round((Number(row.amountBs) || 0) * 100);
+    if (cents > 0) income += cents;
+    if (cents < 0 && !row.isInternalTransfer) expenses -= cents;
+  }
+  return { repositionsBs: income / 100, expensesBs: expenses / 100, netBs: (income - expenses) / 100, voidedCount, deletedCount };
+}
+
 export function buildPettyCashFundTimeline(movements = []) {
   let totalBs = 0;
   let cashBs = 0;

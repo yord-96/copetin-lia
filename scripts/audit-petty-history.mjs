@@ -1,0 +1,12 @@
+﻿import fs from 'node:fs';
+import crypto from 'node:crypto';
+import { summarizePettyCashHistory, buildPettyCashFundTimeline } from '../src/utils/pettyCashFund.js';
+import { reflectDigitalContractCash } from '../src/utils/digitalContractCash.js';
+import { matchesPettyCashChannel } from '../src/utils/pettyCashChannel.js';
+const file=process.argv[2];
+if(!file) throw new Error('Uso: node scripts/audit-petty-history.mjs archivo.json');
+const bytes=fs.readFileSync(file), exportData=JSON.parse(bytes), state=exportData.state??exportData;
+const rows=reflectDigitalContractCash(state.cashMovements??[]).filter(row=>row.cashBoxType==='PETTY_CASH' && matchesPettyCashChannel(row,'cash') && !row.accountingArchivedAt && row.accountingPeriodStatus!=='archived');
+const before=rows.filter(row=>!row.voidedAt && row.receiptStatus!=='anulado').reduce((s,row)=>s+Math.round(Number(row.amountBs)*100),0)/100;
+const summary=summarizePettyCashHistory(rows), timeline=buildPettyCashFundTimeline(rows);
+console.log(JSON.stringify({source:file,sha256:crypto.createHash('sha256').update(bytes).digest('hex'),exportedAt:exportData.exportedAt,rows:rows.length,oldHistoryNetBs:before,correctNetBs:summary.netBs,fundCashBs:timeline.cashBs,differenceBs:Math.round((summary.netBs-before)*100)/100,summary,deleted:rows.filter(row=>row.deletedAt).map(row=>({id:row.id,receipt:row.receiptCode,description:row.description,amountBs:row.amountBs,createdAt:row.createdAt,deletedAt:row.deletedAt,deletionReason:row.deletionReason,cashLedgerSequence:row.cashLedgerSequence}))},null,2));

@@ -9,7 +9,7 @@ import { canManageAccounting } from '../../utils/permissions.js';
 import { buildFundDeliveryStatement, buildFundDeliveryDocumentHtml } from '../../utils/fundDeliveryDocument.js';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { api } from '../../services/api';
-import { buildPettyCashFundTimeline } from '../../utils/pettyCashFund';
+import { buildPettyCashFundTimeline, summarizePettyCashHistory } from '../../utils/pettyCashFund';
 import { matchesPettyCashChannel, pettyCashBoxLabel, PETTY_DIGITAL_ACCOUNTS } from '../../utils/pettyCashChannel.js';
 import { getPettyExpenseCategories } from '../../utils/pettyExpenseCategories';
 import DailyCashTable from '../DailyCashTable';
@@ -1956,7 +1956,23 @@ function AccountingSection({
     () => Math.abs(sumBy(selectedDayAdvanceRows, (movement) => movement.amountBs)),
     [selectedDayAdvanceRows],
   );
+  const pettyPrefetchRef = useRef(null);
+  const pettyAppendLockRef = useRef(false);
   const pagedPettyExpenseRows = useMemo(() => pettySectorPages.expenses.rows.slice().sort(compareCashLedgerOrder), [pettySectorPages.expenses.rows]);
+  useEffect(() => {
+    const expenses = pettySectorPages.expenses;
+    if (!isPettyView || isDigitalPetty || pettyWorkspaceTab !== 'expenses' || isPettyHistoryOpen || expenses.loading || expenses.error || !expenses.hasMore || !pettyPrefetchRef.current) return undefined;
+    const observer = new IntersectionObserver(entries => {
+      if (!entries.some(entry => entry.isIntersecting) || pettyAppendLockRef.current) return;
+      pettyAppendLockRef.current = true;
+      observer.disconnect();
+      void loadPettySector('expenses', { append: true, offset: pagedPettyExpenseRows.length,
+        filters: { ...pettyWorkspaceRanges.expenses, category: pettyCashTypeFilter, query: pettyCashQuery },
+      }).finally(() => { pettyAppendLockRef.current = false; });
+    });
+    observer.observe(pettyPrefetchRef.current);
+    return () => observer.disconnect();
+  }, [isPettyView, isDigitalPetty, pettyWorkspaceTab, isPettyHistoryOpen, pettySectorPages.expenses, pagedPettyExpenseRows.length, loadPettySector, pettyWorkspaceRanges.expenses, pettyCashTypeFilter, pettyCashQuery]);
   const digitalLedger = useMemo(() => buildDigitalBankLedger(sortedMovements.map(row => ({ ...row,
     categoryClass: getPettyExpenseCategory(row).className,
     categoryLabel: getPettyExpenseCategory(row).label,
@@ -1992,22 +2008,12 @@ function AccountingSection({
       });
     });
 
-    return rows.sort((a, b) => new Date(b.createdAt ?? 0) - new Date(a.createdAt ?? 0));
+    return rows.sort((a, b) => compareCashLedgerOrder(b, a));
   }, [getMovementReference, getPettyExpenseCategory, pettyHistorySource, sortedMovements]);
 
   const filteredPettyHistoryRows = pettyHistoryRows;
 
-  const clientPettyHistorySummary = useMemo(() => {
-    const validRows = filteredPettyHistoryRows.filter((movement) => !isVoidedCashMovement(movement));
-    const repositionsBs = sumBy(validRows.filter((movement) => movement.historyKind === 'reposition'), (movement) => movement.historyAmountBs);
-    const expensesBs = sumBy(validRows.filter((movement) => movement.historyKind === 'expense'), (movement) => movement.historyAmountBs);
-    return {
-      repositionsBs,
-      expensesBs,
-      netBs: Number((repositionsBs - expensesBs).toFixed(2)),
-      voidedCount: filteredPettyHistoryRows.filter((movement) => isVoidedCashMovement(movement)).length,
-    };
-  }, [filteredPettyHistoryRows]);
+  const clientPettyHistorySummary = useMemo(() => summarizePettyCashHistory(filteredPettyHistoryRows), [filteredPettyHistoryRows]);
   const pettyHistorySummary = pettyHistoryMeta.summary ?? clientPettyHistorySummary;
 
   const getRentalContract = useCallback((rental) => (
@@ -5121,8 +5127,8 @@ function AccountingSection({
               <strong className={pettyHistorySummary.netBs < 0 ? 'value-orange' : 'value-blue'}>{formatBs(pettyHistorySummary.netBs)}</strong>
             </article>
             <article>
-              <small>Anulados visibles</small>
-              <strong>{pettyHistorySummary.voidedCount}</strong>
+              <small>Anulados / eliminados</small>
+              <strong>{pettyHistorySummary.voidedCount + (pettyHistorySummary.deletedCount ?? 0)}</strong>
             </article>
           </div>
 
@@ -5156,7 +5162,7 @@ function AccountingSection({
                 <option value="reposition">Ingresos de fondos</option>
                 <option value="expense">Gastos</option>
                 <option value="transport">Gastos de transporte</option>
-                <option value="voided">Anulados</option>
+                <option value="voided">Anulados / eliminados</option>
               </select>
             </label>
             <label>
@@ -5228,7 +5234,7 @@ function AccountingSection({
               </thead>
               <tbody>
                 {!pettyHistoryError ? filteredPettyHistoryRows.map((movement) => {
-                  const isVoided = isVoidedCashMovement(movement);
+                  const isVoided = isVoidedCashMovement(movement) || isDeletedCashMovement(movement);
                   return (
                     <tr key={`petty-history-${movement.id}`} className={isVoided ? 'cash-row-voided' : ''}>
                       <td>
@@ -5237,12 +5243,12 @@ function AccountingSection({
                       </td>
                       <td>
                         <span className={`petty-history-kind ${movement.historyKind}`}>
-                          {movement.historyLabel}
+                          {movement.deletedAt ? 'Eliminado' : isVoided ? 'Anulado' : movement.historyLabel}
                         </span>
                       </td>
                       <td>
                         <strong>{movement.description || '-'}</strong>
-                        {isVoided && movement.voidReason ? <small>Anulado: {movement.voidReason}</small> : null}
+                        {movement.deletedAt ? <small>Eliminado: {movement.deletionReason || 'Sin motivo registrado'}</small> : isVoided && movement.voidReason ? <small>Anulado: {movement.voidReason}</small> : null}
                       </td>
                       <td>{movement.responsible || movement.createdBy || '-'}</td>
                       <td><span className={`petty-category ${movement.historyCategory.className}`}>{movement.historyCategory.label}</span></td>
@@ -5253,7 +5259,7 @@ function AccountingSection({
                           {formatBs(movement.historyAmountBs)}
                         </b>
                       </td>
-                      <td>{renderReceiptActions(movement)}</td><td className="petty-fund-cell">{renderPettyFund(movement)}</td>
+                      <td>{renderReceiptActions(movement)}</td><td className="petty-fund-cell">{isVoided ? '—' : renderPettyFlowFund(movement, isDigitalPetty ? 'digital' : 'cash')}</td>
                     </tr>
                   );
                 }) : null}
@@ -8516,6 +8522,8 @@ function AccountingSection({
                 >
                   + Adelanto
                 </button>
+                <div className="petty-floating-actions">
+                  <button type="button" className="petty-primary-button small petty-floating-history" onClick={() => openPettyHistory('all')}>Ver historial completo</button>
                 <button
                   type="button"
                   className="petty-primary-button small petty-floating-expense"
@@ -8524,6 +8532,7 @@ function AccountingSection({
                 >
                   + Registrar gasto
                 </button>
+                </div>
               </div>
             </header>
             {renderPettyReportBar('expenses')}
@@ -8574,7 +8583,7 @@ function AccountingSection({
                     <td className="petty-fund-cell"><strong>{formatBs(isDigitalPetty ? pettyOpeningBalance.digitalBs : pettyOpeningBalance.cashBs)}</strong></td>
                     <td />
                   </tr> : null}
-                  {pagedPettyExpenseRows.map((movement) => {
+                  {pagedPettyExpenseRows.map((movement, index) => {
                     const category = getPettyExpenseCategory(movement);
                     const isPersonnelAdvanceMovement =
                       normalizeText(movement?.accountingTag) === 'personnel_advance'
@@ -8591,6 +8600,7 @@ function AccountingSection({
                     return (
                       <tr
                         key={movement.id}
+                        ref={index === Math.max(0, pagedPettyExpenseRows.length - 10) ? pettyPrefetchRef : undefined}
                         className={isVoidedCashMovement(movement) || isDeletedCashMovement(movement) ? 'cash-row-voided' : ''}
                         title={isDeletedCashMovement(movement) ? `Eliminado: ${movement.deletionReason || 'sin motivo'}` : undefined}
                       >
@@ -8628,20 +8638,11 @@ function AccountingSection({
 
             {pettySectorPages.expenses.error ? <p className="status error">{pettySectorPages.expenses.error}</p> : null}
             {!isDigitalPetty && pettySectorPages.expenses.hasMore ? (
-              <button type="button" className="section-link blue" disabled={pettySectorPages.expenses.loading} onClick={() => loadPettySector('expenses', {
-                append: true,
-                offset: pagedPettyExpenseRows.length,
-                filters: { category: pettyCashTypeFilter, query: pettyCashQuery },
-              })}>Ver 80 más</button>
+              <div className="petty-progressive-status" role="status">
+                {pettySectorPages.expenses.loading ? 'Cargando más movimientos…' : pettySectorPages.expenses.error ? <button type="button" onClick={() => loadPettySector('expenses', { append: true, offset: pagedPettyExpenseRows.length, filters: { ...pettyWorkspaceRanges.expenses, category: pettyCashTypeFilter, query: pettyCashQuery } })}>Reintentar carga</button> : 'Los siguientes movimientos se cargarán al bajar.'}
+              </div>
             ) : null}
 
-            <button
-              type="button"
-              className="section-link blue"
-              onClick={() => openPettyHistory('all')}
-            >
-              Ver historial completo
-            </button>
           </article>
 
           <article className="bigcash-card petty-advances-card" hidden={pettyWorkspaceTab !== 'advances'}>

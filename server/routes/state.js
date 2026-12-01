@@ -43,7 +43,7 @@ import { consolidateReturnIssueLines } from '../../src/utils/returnIssues.js';
 import { resolveEconomicReceiptTimestamps } from '../../src/utils/economicReceiptTimestamp.js';
 import { getBigCashFundMovements, buildBigCashFundTimeline } from '../../src/utils/dailyCashReport.js';
 import { getCashBusinessDate, getCashEffectiveDate, compareCashLedgerOrder } from '../../src/utils/cashLedgerOrder.js';
-import { buildPettyCashFundTimeline, assertIndependentCashMovement } from '../../src/utils/pettyCashFund.js';
+import { buildPettyCashFundTimeline, summarizePettyCashHistory, assertIndependentCashMovement } from '../../src/utils/pettyCashFund.js';
 import { addPettyExpenseCategory, renamePettyExpenseCategory } from '../../src/utils/pettyExpenseCategories.js';
 import {
   buildInventoryKardexRows,
@@ -7533,7 +7533,7 @@ router.get('/__copetin_db/accounting/petty-sector', async (req, res, next) => {
       const values = Object.fromEntries(parts.map((part) => [part.type, part.value]));
       return `${values.year}-${values.month}-${values.day}`;
     };
-    const isVoided = (movement) => String(movement?.receiptStatus ?? '').toLowerCase() === 'anulado' || Boolean(movement?.voidedAt);
+    const isVoided = row => Boolean(row.deletedAt || row.voidedAt) || String(row.receiptStatus ?? '').toLowerCase() === 'anulado';
     const isAdvance = (movement) => {
       const category = normalizeValue(movement?.category);
       const tag = normalizeValue(movement?.accountingTag);
@@ -7618,22 +7618,10 @@ router.get('/__copetin_db/accounting/petty-sector', async (req, res, next) => {
         return [row?.description, row?.receipt, row?.receiptCode, row?.responsible, row?.createdBy, row?.category, row?.notes, row?.personName, row?.supplierName, row?.loanCode, row?.paymentAccount]
           .some((value) => normalizeValue(value).includes(normalizeValue(search)));
       })
-      .sort((a, b) => sector === 'expenses' ? compareCashLedgerOrder(a, b)
+      .sort((a, b) => sector === 'history' ? compareCashLedgerOrder(b, a) : sector === 'expenses' ? compareCashLedgerOrder(a, b)
         : new Date(b?.createdAt ?? b?.debtDate ?? b?.requestDate ?? 0) - new Date(a?.createdAt ?? a?.debtDate ?? a?.requestDate ?? 0));
 
-    const summary = sector === 'history'
-      ? rows.reduce((result, movement) => {
-        if (isVoided(movement)) {
-          result.voidedCount += 1;
-          return result;
-        }
-        const amount = Number(movement?.amountBs ?? 0);
-        if (amount > 0) result.repositionsBs += amount;
-        if (!movement?.isInternalTransfer && amount < 0) result.expensesBs += Math.abs(amount);
-        result.netBs = Math.round((result.repositionsBs - result.expensesBs) * 100) / 100;
-        return result;
-      }, { repositionsBs: 0, expensesBs: 0, netBs: 0, voidedCount: 0 })
-      : null;
+    const summary = sector === 'history' ? summarizePettyCashHistory(rows) : null;
     const total = rows.length;
     const pageRows = rows.slice(offset, offset + limit).map((row) => (
       ['expenses', 'advances', 'history'].includes(sector) ? summarizeAccountingMovement(row) : row
