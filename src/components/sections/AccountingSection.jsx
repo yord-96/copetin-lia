@@ -782,6 +782,21 @@ function AccountingSection({
   });
   const [cashModal, setCashModal] = useState(null);
   const [editingPettyExpense, setEditingPettyExpense] = useState(null);
+  const receiptFileRef = useRef(null);
+  const receiptUploadRequest = useRef(0);
+  const [receiptUploading, setReceiptUploading] = useState(false);
+  const attachCashReceipt = async event => {
+    const file = event.target.files?.[0]; event.target.value = '';
+    if (!file || receiptUploading) return;
+    const request = ++receiptUploadRequest.current;
+    setReceiptUploading(true); setCashActionError('');
+    try {
+      if (!['image/jpeg','image/png','image/webp','application/pdf'].includes(file.type)) throw new Error('Selecciona una imagen JPG, PNG o WEBP, o un PDF.');
+      const attachment = await api.uploads.cashReceipt(file);
+      if (receiptUploadRequest.current === request) setCashForm(current => ({ ...current, receiptAttachment: attachment }));
+    } catch (error) { if (receiptUploadRequest.current === request) setCashActionError(error.message || 'No se pudo adjuntar el comprobante.'); }
+    finally { if (receiptUploadRequest.current === request) setReceiptUploading(false); }
+  };
   const [advancePersonnelOptions, setAdvancePersonnelOptions] = useState([]);
   const [advancePersonnelLoading, setAdvancePersonnelLoading] = useState(false);
   const [advancePersonnelError, setAdvancePersonnelError] = useState('');
@@ -814,6 +829,7 @@ function AccountingSection({
     amountBs: '',
     description: '',
     category: 'varios',
+      receiptAttachment: null,
     paymentMethod: 'efectivo',
     paymentAccount: '',
     responsible: '',
@@ -3740,6 +3756,7 @@ function AccountingSection({
   };
 
   const resetCashForm = (patch = {}) => {
+    receiptUploadRequest.current++; setReceiptUploading(false);
     const localNow = new Date();
     localNow.setMinutes(localNow.getMinutes() - localNow.getTimezoneOffset());
     setCashForm({
@@ -3747,6 +3764,7 @@ function AccountingSection({
       amountBs: '',
       description: '',
       category: 'varios',
+      receiptAttachment: null,
       paymentMethod: 'efectivo',
       paymentAccount: '',
       responsible: currentUserName,
@@ -3825,12 +3843,14 @@ function AccountingSection({
     if (!movement || isVoidedCashMovement(movement) || isDeletedCashMovement(movement)) return;
     const localDate = new Date(movement.receiptIssuedAt || movement.createdAt);
     localDate.setMinutes(localDate.getMinutes() - localDate.getTimezoneOffset());
+    receiptUploadRequest.current++; setReceiptUploading(false);
     setEditingPettyExpense(movement);
     setCashForm({
       createdAt: localDate.toISOString().slice(0, 16),
       amountBs: String(Math.abs(toNumber(movement.amountBs)) || ''),
       description: movement.description || '',
       category: resolvePettyExpenseCategory(movement, customPettyCategories).id,
+      receiptAttachment: movement.receiptAttachment ?? null,
       paymentMethod: movement.paymentMethod || 'efectivo',
       paymentAccount: movement.paymentAccount || '',
       responsible: getCashMovementBeneficiary(movement),
@@ -3861,6 +3881,7 @@ function AccountingSection({
   };
 
   const closeCashAction = () => {
+    receiptUploadRequest.current++; setReceiptUploading(false);
     setCashModal(null);
     setEditingPettyExpense(null);
     setAdvancePeopleQuery('');
@@ -4329,7 +4350,7 @@ function AccountingSection({
 
   const handleSubmitCashAction = async (event) => {
     event.preventDefault();
-    if (!cashModal) return;
+    if (!cashModal || receiptUploading) return;
     if (!beginCashSubmit()) return;
     const completedAction = cashModal;
     setCashActionError('');
@@ -4374,6 +4395,7 @@ function AccountingSection({
             responsible: cashForm.responsible,
             beneficiaryName: cashForm.responsible,
             receipt: cashForm.receipt,
+          receiptAttachment: cashForm.receiptAttachment ?? null,
             notes: cashForm.notes,
             reason: 'Corrección de movimiento desde Caja Chica.',
           });
@@ -4391,6 +4413,7 @@ function AccountingSection({
           responsible: cashForm.responsible,
           beneficiaryName: cashForm.responsible,
           receipt: cashForm.receipt,
+          receiptAttachment: cashForm.receiptAttachment ?? null,
           notes: cashForm.notes,
           linkedRentalId: linkedTransportOption?.rentalId ?? '',
           linkedContractId: linkedTransportOption?.contractId ?? '',
@@ -5238,7 +5261,7 @@ function AccountingSection({
                       <td>{getCashMovementBeneficiary(movement) || '-'}</td>
                       <td>{getCashMovementRegistrant(movement)}</td>
                       <td><span className={`petty-category ${movement.historyCategory.className}`}>{movement.historyCategory.label}</span></td>
-                      <td>{movement.historyReference}</td>
+                      <td>{movement.historyReference}{movement.receiptAttachment?.url ? <small><a href={movement.receiptAttachment.url} target="_blank" rel="noopener noreferrer">Ver comprobante</a></small> : null}</td>
                       <td>
                         <b className={movement.historyKind === 'expense' ? 'value-orange' : 'value-green'}>
                           {movement.historyKind === 'expense' ? '- ' : '+ '}
@@ -5727,7 +5750,7 @@ function AccountingSection({
                       )}
                     </select>
                     {cashModal === 'expense' ? <div className="petty-category-create">
-                      {!newPettyCategoryOpen ? <div className="petty-category-inline-actions"><button type="button" className="ghost-button" onClick={() => { setEditingPettyCategoryId(null); setNewPettyCategoryName(''); setNewPettyCategoryOpen(true); setPettyCategoryError(''); }}>+ Crear categoría</button><button type="button" className="ghost-button" onClick={editPettyCategory}>Editar categoría</button></div> : <>
+                      {!newPettyCategoryOpen ? <div className="petty-category-inline-actions"><button type="button" className="ghost-button" onClick={() => { setEditingPettyCategoryId(null); setNewPettyCategoryName(''); setNewPettyCategoryOpen(true); setPettyCategoryError(''); }}>+ Crear categoría</button><button type="button" className="ghost-button" onClick={editPettyCategory}>Editar categoría</button><button type="button" className="ghost-button" disabled={receiptUploading || isSubmittingCash} onClick={() => receiptFileRef.current?.click()}>{receiptUploading ? 'Subiendo...' : 'Adjuntar comprobante'}</button></div> : <>
                         <input aria-label="Nombre de la nueva categoría" maxLength={80} value={newPettyCategoryName} onChange={event => setNewPettyCategoryName(event.target.value)} placeholder="Nombre de la categoría" disabled={pettyCategoryBusy} />
                         <div className="petty-category-create-actions">
                           <button type="button" className="primary-button" disabled={pettyCategoryBusy || !newPettyCategoryName.trim()} onClick={() => void savePettyCategory()}>{pettyCategoryBusy ? 'Guardando...' : 'Guardar categoría'}</button>
@@ -5736,6 +5759,10 @@ function AccountingSection({
                       </>}
                       {pettyCategoryError ? <span className="status error" role="alert">{pettyCategoryError}</span> : null}
                     </div> : null}
+                    {cashModal === 'expense' ? <>
+                      <input ref={receiptFileRef} type="file" accept="image/jpeg,image/png,image/webp,application/pdf" hidden onChange={attachCashReceipt} aria-label="Adjuntar comprobante" />
+                      {cashForm.receiptAttachment ? <div className="petty-receipt-attachment"><span>{cashForm.receiptAttachment.name} ({(cashForm.receiptAttachment.bytes / 1024 / 1024).toFixed(2)} MB)</span><a href={cashForm.receiptAttachment.url} target="_blank" rel="noopener noreferrer">Ver comprobante</a><button type="button" className="ghost-button" disabled={receiptUploading || isSubmittingCash} onClick={() => setCashForm(current => ({ ...current, receiptAttachment: null }))}>Quitar adjunto</button></div> : <small>Imagen o PDF, máximo 8 MB. Se vincula al guardar el movimiento.</small>}
+                    </> : null}
                   </label>
                   <label>
                     {cashModal === 'debt'
@@ -5804,7 +5831,7 @@ function AccountingSection({
 
             <footer>
               <button type="button" className="ghost-button" onClick={closeCashAction}>Cancelar</button>
-              <button type="submit" className="primary-button" disabled={isSubmittingCash}>
+              <button type="submit" className="primary-button" disabled={isSubmittingCash || receiptUploading}>
                 {isSubmittingCash
                   ? 'Guardando...'
                   : cashModal === 'advance'
@@ -8601,7 +8628,7 @@ function AccountingSection({
                           ) : null}
                         </td>
                         <td>{getCashMovementBeneficiary(movement) || '-'}</td>
-                        <td><strong>{movement.receipt || movement.receiptCode || '—'}</strong><small>{registeredBy}</small></td>
+                        <td><strong>{movement.receipt || movement.receiptCode || '—'}</strong><small>{registeredBy}</small>{movement.receiptAttachment?.url ? <a href={movement.receiptAttachment.url} target="_blank" rel="noopener noreferrer">Ver comprobante</a> : null}</td>
                         <td className="petty-flow-method"><span className="petty-method-badge">{getPaymentMethodLabel({ ...movement, paymentMethod: movement.paymentMethod || 'efectivo' })}</span></td>
                         <td className="petty-flow-money value-green">{movement.amountBs > 0 ? <span className="petty-amount-badge is-income">+ {formatBs(movement.amountBs)}</span> : <span className="petty-empty-amount">—</span>}</td>
                         <td className="petty-flow-money value-orange">{movement.amountBs < 0 ? <span className="petty-amount-badge is-expense">− {formatBs(Math.abs(movement.amountBs))}</span> : <span className="petty-empty-amount">—</span>}</td>

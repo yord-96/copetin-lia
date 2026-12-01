@@ -1,3 +1,4 @@
+import { cashReceiptPath, saveCashReceipt, MAX_CASH_RECEIPT_BYTES } from '../storage/cashReceiptStore.js';
 import { Router, raw } from 'express';
 import {
   ensureProductUploadDirectory,
@@ -74,6 +75,15 @@ const findContractIndex = (contracts, requestedId) => {
     String(contract?.contractCode ?? '') === id || String(contract?.number ?? '') === id
   ));
 };
+
+router.post('/api/uploads/cash-receipts', requireInternalKey, raw({ type: '*/*', limit: MAX_CASH_RECEIPT_BYTES }), async (req,res,next) => {
+ try { const attachment = await saveCashReceipt(req.body, String(req.get('Content-Type')||'').split(';')[0], decodeHeaderValue(req.get('X-Original-Filename'))); res.status(201).json({attachment}); }
+ catch(error){if(error.statusCode)return res.status(error.statusCode).json({error:error.message});next(error);}
+});
+router.get('/uploads/cash-receipts/:filename', (req,res,next) => {
+ try { res.setHeader('X-Content-Type-Options','nosniff');res.setHeader('Cache-Control','private, max-age=86400');res.sendFile(cashReceiptPath(req.params.filename),error=>{if(error)next(error);}); }
+ catch(error){res.status(error.statusCode||400).json({error:error.message});}
+});
 
 router.post(
   '/api/uploads/products',

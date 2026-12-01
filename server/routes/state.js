@@ -1,3 +1,4 @@
+import { resolveCashReceipt } from '../storage/cashReceiptStore.js';
 import { matchesPettyExpenseCategory, matchesPettyMovementQuery } from '../../src/utils/pettyExpenseCategories.js';
 import { getCashMovementBeneficiary, getCashMovementRegistrant, getCashMovementRegistrantId } from '../../src/utils/cashMovementParties.js';
 import { listAttendanceSlips, readAttendanceSlip, deleteAttendanceSlip } from '../storage/attendanceSlipStore.js';
@@ -172,7 +173,7 @@ const summarizeAccountingMovement = (movement = {}) => {
     'replacedByMovementId', 'replacementOfMovementId', 'linkedRentalId',
     'linkedContractId', 'linkedOrderCode', 'contractCode', 'orderCode', 'reference',
     'accountingTag', 'transportRevenueBs', 'transportExpenseBs', 'createdAt',
-    'createdByName', 'createdById', 'userName', 'userId', 'registeredById', 'registeredByName', 'beneficiaryName', 'collectionTarget', 'damageCollectedBs',
+    'createdByName', 'createdById', 'userName', 'userId', 'registeredById', 'registeredByName', 'beneficiaryName', 'receiptAttachment', 'collectionTarget', 'damageCollectedBs',
     'collectionTargets', 'collectionBreakdown', 'receiptDetail', 'receivedAmountBs',
     'receiptCustomerName', 'receiptIssuedAt', 'cashLedgerSequence', 'cashRegisteredAt', 'cashEffectiveDate',
     'contractAllocationBs', 'guaranteeAllocationBs', 'surplusAllocationBs',
@@ -1793,6 +1794,7 @@ const buildDirectMovement = (state, payload = {}) => {
     paymentAccount: directPaymentAccount(payload.paymentMethod, payload.paymentAccount),
     responsible: payload.cashBoxType === 'PETTY_CASH' ? String(payload.beneficiaryName ?? payload.responsible ?? '').trim() : String(payload.responsible ?? payload.createdBy ?? 'Sistema').trim() || 'Sistema',
     beneficiaryName: String(payload.beneficiaryName ?? payload.responsible ?? '').trim(),
+    receiptAttachment: payload.receiptAttachment ?? null,
     registeredByName: String(payload.registeredByName ?? payload.createdByName ?? payload.createdBy ?? 'Sistema').trim(),
     registeredById: payload.registeredById ?? payload.createdById ?? payload.userId ?? null,
     createdById: payload.createdById ?? payload.userId ?? null,
@@ -4534,6 +4536,7 @@ router.post('/__copetin_db/cash/movement', async (req, res, next) => {
   try {
     const rawPayload = req.body && typeof req.body === 'object' && !Array.isArray(req.body) ? req.body : {};
     const payload = normalizeDirectCashMovementPayload(rawPayload);
+    if (Object.hasOwn(rawPayload, 'receiptAttachment')) payload.receiptAttachment = await resolveCashReceipt(rawPayload.receiptAttachment);
     if (payload.cashBoxType === 'PETTY_CASH' || payload.type === 'egreso' && !isBigCashFundDeliveryPayload(payload)) {
       Object.assign(payload, assertPettyCashChannel(rawPayload));
     }
@@ -4828,6 +4831,7 @@ const requireAccountingCashAction = async (payload = {}) => {
 router.patch('/__copetin_db/cash/petty-expense/:movementId', async (req, res, next) => {
   try {
     const payload = req.body && typeof req.body === 'object' && !Array.isArray(req.body) ? req.body : {};
+    const receiptAttachment = Object.hasOwn(payload, 'receiptAttachment') ? await resolveCashReceipt(payload.receiptAttachment) : undefined;
     const expenseDate = payload.createdAt == null ? null : new Date(payload.createdAt);
     if (expenseDate && Number.isNaN(expenseDate.getTime())) return res.status(400).json({ error: 'La fecha del gasto no es válida.' });
     const movementId = String(req.params.movementId ?? '').trim();
@@ -4863,8 +4867,9 @@ router.patch('/__copetin_db/cash/petty-expense/:movementId', async (req, res, ne
         createdAt: movement.createdAt, receiptIssuedAt: movement.receiptIssuedAt,
         amountBs: movement.amountBs, description: movement.description, category: movement.category,
         paymentMethod: movement.paymentMethod, paymentAccount: movement.paymentAccount,
-        responsible: movement.responsible, beneficiaryName: movement.beneficiaryName, registeredByName: getCashMovementRegistrant(movement), receipt: movement.receipt, notes: movement.notes,
+        receiptAttachment: movement.receiptAttachment, responsible: movement.responsible, beneficiaryName: movement.beneficiaryName, registeredByName: getCashMovementRegistrant(movement), receipt: movement.receipt, notes: movement.notes,
       };
+      if (receiptAttachment !== undefined) movement.receiptAttachment = receiptAttachment;
       movement.amountBs = isIncome ? amountBs : -amountBs;
       if (expenseDate) {
         movement.createdAt = expenseDate.toISOString();

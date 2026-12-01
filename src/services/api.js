@@ -4067,6 +4067,12 @@ export const api = {
     processRecovery: (payload) => callDirectInventoryRecoveryOperation(payload),
   },
   uploads: {
+    cashReceipt: async file => {
+      if (!file || file.size > 8 * 1024 * 1024) throw new Error('El comprobante no debe superar 8 MB.');
+      const response = await fetch(getApiUrl('/api/uploads/cash-receipts'), { method: 'POST', headers: getInternalHeaders({ 'Content-Type': file.type || 'application/octet-stream', 'X-Original-Filename': encodeURIComponent(file.name || 'Comprobante') }), body: file });
+      if (!response.ok) throw await createServerStateError(response, 'No se pudo subir el comprobante.');
+      return (await response.json()).attachment;
+    },
     productImage: uploadProductImage,
     economicReceiptImage: uploadEconomicReceiptImage,
     deleteEconomicReceiptImage,
