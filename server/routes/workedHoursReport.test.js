@@ -1,0 +1,11 @@
+﻿import test from 'node:test';import assert from 'node:assert/strict';import fs from 'node:fs/promises';import os from 'node:os';import path from 'node:path';import express from 'express';
+test('worked-hours PDF is available only to attendance managers and does not modify state',async()=>{
+ const dir=await fs.mkdtemp(path.join(os.tmpdir(),'worked-hours-report-'));process.env.APP_STATE_FILE=path.join(dir,'state.json');process.env.APP_INTERNAL_KEY='hours-test';process.env.DOCUMENT_PDF_CACHE_DIR=path.join(dir,'pdf');process.env.CHROMIUM_USER_DATA_DIR=path.join(dir,'chrome');process.env.CHROMIUM_EXECUTABLE_PATH=process.platform==='win32'?'C:/Program Files/Google/Chrome/Application/chrome.exe':'/usr/bin/google-chrome-stable';let server,close;
+ try{const {default:router}=await import('./documents.js');const {replaceStateSnapshot,getStateSnapshot}=await import('../storage/fileStateStore.js');close=(await import('../storage/documentPdfRenderer.js')).closeDocumentPdfRenderer;
+ await replaceStateSnapshot({users:[{id:'m',fullName:'ARACELY SIERRA'},{id:'worker',fullName:'Trabajador'}],attendanceRecords:[],cashMovements:[],settings:{}},null);const original=JSON.stringify((await getStateSnapshot()).state);
+ const app=express();app.use(express.json());app.use(router);server=app.listen(0,'127.0.0.1');await new Promise(r=>server.once('listening',r));
+ const call=(actorId,dateFrom='2026-10-01',key='hours-test')=>fetch('http://127.0.0.1:'+server.address().port+'/__copetin_db/attendance/work-hours-report',{method:'POST',headers:{'Content-Type':'application/json','X-App-Internal-Key':key},body:JSON.stringify({actorId,dateFrom,dateTo:'2026-10-31',query:'one person'})});
+ assert.equal((await call('worker')).status,403);assert.equal((await call('m','2026-10-01','wrong')).status,403);assert.equal((await call('m','bad')).status,400);
+ const res=await call('m');assert.equal(res.status,200,await res.clone().text());assert.equal(res.headers.get('content-type'),'application/pdf');assert.equal(Buffer.from(await res.arrayBuffer()).subarray(0,5).toString(),'%PDF-');assert.equal(JSON.stringify((await getStateSnapshot()).state),original);
+ }finally{if(server)await new Promise(r=>server.close(r));if(close)await close();await fs.rm(dir,{recursive:true,force:true});}
+});

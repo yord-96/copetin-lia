@@ -1,0 +1,9 @@
+﻿import test from 'node:test';import assert from 'node:assert/strict';
+import {buildWorkedHoursRegister,buildWorkedHoursRegisterHtml} from './workedHoursRegister.js';
+test('register includes everyone, uses calculated days/hours and leaves missing values blank',()=>{
+ const state={users:[{id:'a',fullName:'Ana'},{id:'b',fullName:'Beto'},{id:'c',fullName:'Inactivo',status:'inactive'}],attendanceRecords:[{id:'in',userId:'a',userName:'Ana',type:'entrada',capturedAt:'2026-10-10T13:00:00Z'},{id:'out',userId:'a',userName:'Ana',type:'salida',capturedAt:'2026-10-10T17:00:00Z'},{id:'deleted',userId:'a',userName:'Ana',type:'entrada',capturedAt:'2026-10-11T13:00:00Z',deletedAt:'2026-10-12'}],cashMovements:[{id:'advance',cashBoxType:'PETTY_CASH',category:'anticipo_sueldos',amountBs:-20,responsible:'Ana',createdAt:'2026-10-10T13:00:00Z'},{id:'deleted-advance',cashBoxType:'PETTY_CASH',category:'anticipo_sueldos',amountBs:-5,responsible:'Ana',createdAt:'2026-10-10T13:00:00Z',deletedAt:'2026-10-12'}]};
+ const original=JSON.stringify(state);const report=buildWorkedHoursRegister(state,{dateFrom:'2026-10-01',dateTo:'2026-10-31',now:new Date('2026-11-01')});
+ assert.equal(report.rows.length,2);assert.equal(report.rows[0].hours,'04:00:00');assert.equal(report.rows[0].days,1);assert.equal(report.rows[0].advances,20);assert.equal(report.rows[1].hours,'');assert.equal(report.rows[1].days,null);assert.equal(report.rows[1].advances,null);assert.equal(JSON.stringify(state),original);
+ const html=buildWorkedHoursRegisterHtml(report);assert.match(html,/<td class="name">Beto<\/td><td><\/td><td><\/td>/);assert.match(html,/<td><\/td><td><\/td><td><\/td><td>20,00<\/td><td><\/td>/);
+ for(const dates of [{dateFrom:'2026-99-01',dateTo:'2026-10-31'},{dateFrom:'2026-10-31',dateTo:'2026-10-01'}])assert.throws(()=>buildWorkedHoursRegister(state,dates),/periodo/);
+});

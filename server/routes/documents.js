@@ -1,3 +1,4 @@
+import { buildWorkedHoursRegister, buildWorkedHoursRegisterHtml } from '../../src/utils/workedHoursRegister.js';
 import { saveAttendanceSlip } from '../storage/attendanceSlipStore.js';
 import { canManageAttendance } from '../../src/utils/attendanceManagement.js';
 import { Router } from 'express';
@@ -793,6 +794,19 @@ router.get('/__copetin_db/inventory/item-loans/:id/pdf', requireInternalKey, asy
     res.setHeader('Content-Length', String(result.buffer.length));
     res.send(result.buffer);
   } catch (error) { next(error); }
+});
+
+router.post('/__copetin_db/attendance/work-hours-report', requireInternalKey, async (req,res,next) => {
+ try {
+   const snapshot=await getStateSnapshot();
+   const actor=(snapshot.state?.users??[]).find(row=>String(row.id)===String(req.body?.actorId));
+   if(!canManageAttendance(actor)) return res.status(403).json({error:'No tienes permiso para imprimir este registro.'});
+   const report=buildWorkedHoursRegister(snapshot.state,{dateFrom:req.body.dateFrom,dateTo:req.body.dateTo,maxIntervalHours:req.body.maxIntervalHours??18});
+   const logo=await fs.readFile(path.join(projectRoot,'public/imagenes/logo_el_copetin_redisenado.png'));
+   const html=buildWorkedHoursRegisterHtml(report,{logoUrl:'data:image/png;base64,'+logo.toString('base64')});
+   const result=await renderHtmlDocumentToPdf({html,fileName:'Registro-horas-'+report.dateFrom+'_'+report.dateTo+'.pdf'});
+   res.type('pdf');res.setHeader('Cache-Control','private, no-store');res.setHeader('Content-Disposition','inline; filename="'+result.fileName+'"');res.send(result.buffer);
+ } catch(error){if(error.statusCode)return res.status(error.statusCode).json({error:error.message});next(error);}
 });
 
 // Compatibility endpoint for other document types that still send HTML.
