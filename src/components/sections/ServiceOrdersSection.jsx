@@ -65,7 +65,7 @@ import { getEconomicCommercialCashAmount } from '../../utils/commercialCashAmoun
 import { applyOrderTableControls } from '../../utils/orderTableControls';
 import { getActiveEconomicLedger, resolveGuaranteeReceivedBs, calculateGuaranteeSettlement, getGuaranteeLedgerEvidence } from '../../utils/guaranteeSettlement';
 import { buildGuaranteeApplicationPlan, getGuaranteeApplicationReceiptBalances } from '../../utils/guaranteeApplication';
-import { distributeComboUnits } from '../../utils/comboDistribution';
+import { distributeComboUnits, updateComboQuantityMap } from '../../utils/comboDistribution';
 import { api } from '../../services/api';
 import ProductImage from '../common/ProductImage';
 
@@ -7271,14 +7271,14 @@ th:nth-child(1),td:nth-child(1){width:3%}th:nth-child(2),td:nth-child(2){width:8
       const rule = getComboRules(current.combo)[ruleIndex] ?? {};
       const requiredPerCombo = Math.max(1, Math.trunc(Number(rule.quantity ?? 1)));
       const requiredUnits = requiredPerCombo * comboQty;
-      const parsedQty = Math.min(requiredUnits, Math.max(0, Math.trunc(Number(value ?? 0))));
       const currentSelectedIds = getSelectedComboOptionIds(current.selections?.[ruleIndex], []);
       const selectedIds = currentSelectedIds.includes(itemId)
         ? currentSelectedIds
         : [...currentSelectedIds, itemId];
-      const quantityMap = { ...getComboSelectionQuantityMap(current.selections) };
-      const distribution = distributeComboUnits({ requiredUnits, selectedIds, lockedId: itemId, lockedQuantity: parsedQty });
-      selectedIds.forEach((selectedId) => { quantityMap[`${ruleIndex}:${selectedId}`] = distribution[selectedId] ?? 0; });
+      const quantityMap = updateComboQuantityMap({
+        quantities: getComboSelectionQuantityMap(current.selections),
+        ruleIndex, itemId, value, requiredUnits,
+      });
       return {
         ...current,
         selections: { ...current.selections, [ruleIndex]: selectedIds, __quantities: quantityMap },
@@ -7286,7 +7286,7 @@ th:nth-child(1),td:nth-child(1){width:3%}th:nth-child(2),td:nth-child(2){width:8
     });
   };
 
-  const toggleComboOption = (ruleIndex, itemId, comboQty) => {
+  const toggleComboOption = (ruleIndex, itemId) => {
     setComboConfigurator((current) => {
       if (!current) return current;
       const selectedIds = getSelectedComboOptionIds(current.selections?.[ruleIndex], []);
@@ -7308,7 +7308,7 @@ th:nth-child(1),td:nth-child(1){width:3%}th:nth-child(2),td:nth-child(2){width:8
           __quantities: quantityMap,
         },
       };
-      return normalizeComboConfiguratorQuantities(nextState, comboQty);
+      return nextState;
     });
   };
 
@@ -15679,7 +15679,7 @@ th:nth-child(1),td:nth-child(1){width:3%}th:nth-child(2),td:nth-child(2){width:8
               <div>
                 <span className="orders-combo-configurator-kicker">Configurar combo</span>
                 <h3>{comboConfigurator.combo.name}</h3>
-                <p>Define cuántos combos necesitas y reparte cada componente entre los modelos que prefieras. Puedes desmarcar los componentes que el cliente no quiera; el precio del combo se mantiene.</p>
+                <p>Define cuántos combos necesitas y reparte cada componente entre los modelos que prefieras. Las cantidades se editan por modelo, sin cambiar las demás. Puedes desmarcar los componentes que el cliente no quiera; el precio del combo se mantiene.</p>
               </div>
               <label className="orders-combo-quantity-field">
                 <span>Cantidad de combos</span>
@@ -15721,7 +15721,7 @@ th:nth-child(1),td:nth-child(1){width:3%}th:nth-child(2),td:nth-child(2){width:8
                     : 'danger';
                 const componentStatusText = selectedIds.length === 0
                   ? 'No incluido'
-                  : `${selectedUnits} asign. / ${neededUnits} incluidos`;
+                  : `${selectedUnits} asign. / ${neededUnits} incluidos${selectedUnits < neededUnits ? ` · Faltan ${neededUnits - selectedUnits}` : selectedUnits > neededUnits ? ` · Sobran ${selectedUnits - neededUnits}` : ''}`;
                 const isExpanded = Boolean(comboConfigurator.expandedGroups?.[index]);
                 const selectedNames = selectedIds
                   .map((itemId) => allOptions.find((item) => item.id === itemId)?.name)
@@ -15799,7 +15799,7 @@ th:nth-child(1),td:nth-child(1){width:3%}th:nth-child(2),td:nth-child(2){width:8
                               type="button"
                               className="orders-combo-option-pick"
                               aria-pressed={selected}
-                              onClick={() => toggleComboOption(index, item.id, comboQty)}
+                              onClick={() => toggleComboOption(index, item.id)}
                             >
                               <span className="orders-combo-option-image">
                                 {getProductImageSrc(item) ? (

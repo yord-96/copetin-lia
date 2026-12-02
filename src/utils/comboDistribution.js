@@ -21,3 +21,10 @@ export const distributeComboUnits = ({ requiredUnits, selectedIds = [], lockedId
   return result;
 };
 
+
+// A manual edit belongs only to this model; the caller validates the group total.
+export const updateComboQuantityMap = ({ quantities = {}, ruleIndex, itemId, value, requiredUnits }) => {
+  const parsed = Number(value);
+  const quantity = Number.isFinite(parsed) ? Math.min(integer(requiredUnits), integer(parsed)) : 0;
+  return { ...quantities, [`${ruleIndex}:${itemId}`]: quantity };
+};
