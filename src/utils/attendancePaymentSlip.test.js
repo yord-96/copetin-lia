@@ -30,7 +30,8 @@ test('missing salary keeps totals blank while recorded advances remain visible; 
   assert.equal(html.includes('<td>0,00</td>'), false);
   assert.ok(html.includes('<td>Anticipos</td><td>100,00</td>'));
   assert.ok(html.includes('<td>Salario / remuneración</td><td></td>'));
-  assert.ok(html.includes('<td>TOTAL A PAGAR</td><td></td>'));
+  assert.equal(html.includes('TOTAL A PAGAR'), false);
+  assert.ok(html.includes('<td>TOTAL PAGADO</td><td></td>'));
 });
 test('single half-sheet slip preserves period and amounts and escapes entered text', () => {
   const html = buildAttendancePaymentSlip({ person: { ...person, name: '<script>bad</script>' }, draft, filters: { dateFrom: '2026-11-01', dateTo: '2026-11-18' }, reference: 'BP-TEST' });
