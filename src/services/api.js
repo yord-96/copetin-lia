@@ -4838,9 +4838,9 @@ export const api = {
       if(!response.ok) throw await createServerStateError(response, 'No se pudo generar el registro de horas.');
       return response.blob();
     },
-    printSlips: async ({ actorId, dateFrom, dateTo, signal }) => {
+    printSlips: async ({ actorId, dateFrom, dateTo, maxIntervalHours = 18, signal }) => {
       const response = await fetch(getServerStateUrl('/attendance/slips-print'), { method: 'POST', cache: 'no-store', signal,
-        headers: getInternalHeaders({ 'Content-Type': 'application/json' }), body: JSON.stringify({ actorId, dateFrom, dateTo }) });
+        headers: getInternalHeaders({ 'Content-Type': 'application/json' }), body: JSON.stringify({ actorId, dateFrom, dateTo, maxIntervalHours }) });
       if (!response.ok) throw await createServerStateError(response, 'No se pudieron preparar las boletas.');
       return response.blob();
     },

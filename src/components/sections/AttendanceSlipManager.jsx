@@ -1,4 +1,3 @@
-import { selectSlipsForPrint } from '../../utils/attendanceSlipBatch.js';
 ﻿import { useEffect, useRef, useState } from 'react';
 import { api } from '../../services/api';
 import { getAttendanceDateKey } from '../../utils/attendanceAnalysis.js';
@@ -23,13 +22,13 @@ export default function AttendanceSlipManager({ actorId, onBack, filters = {}, m
     } catch (e) { if (e.name !== 'AbortError') setError(e.message || 'No se pudo generar el registro.'); }
     finally { setBusy(false); }
   };
-  const periodSlips = selectSlipsForPrint(rows, { dateFrom, dateTo });
   const printAllSlips = async () => {
     if (busy) return;
     if (!dateFrom || !dateTo || dateFrom > dateTo) { setError('Selecciona un período válido.'); return; }
     setBusy(true); setError(''); reportRequest.current = new AbortController();
     try {
-      const blob = await api.attendance.printSlips({ actorId, dateFrom, dateTo, signal: reportRequest.current.signal });
+      const blob = await api.attendance.printSlips({ actorId, dateFrom, dateTo, maxIntervalHours, signal: reportRequest.current.signal });
+      setRevision(value => value + 1);
       setPreview({ url: URL.createObjectURL(blob), reference: 'Boletas-' + dateFrom + '_' + dateTo, title: 'Boletas de pago - 2 por hoja carta' });
     } catch (e) { if (e.name !== 'AbortError') setError(e.message || 'No se pudieron preparar las boletas.'); }
     finally { setBusy(false); }
@@ -42,8 +41,8 @@ export default function AttendanceSlipManager({ actorId, onBack, filters = {}, m
       <div className="attendance-hours-actions"><label>Desde<input type="date" value={dateFrom} disabled={busy} onChange={e => setDateFrom(e.target.value)} /></label><label>Hasta<input type="date" value={dateTo} disabled={busy} onChange={e => setDateTo(e.target.value)} /></label><button type="button" className="primary-button" disabled={busy} onClick={printHours}>Imprimir registro de horas trabajadas</button></div>
     </section>
     <section className="worked-hours-register-panel" aria-label="Imprimir boletas guardadas">
-      <div className="attendance-hours-actions"><strong>Boletas de pago del período</strong><button type="button" className="primary-button" disabled={busy || !periodSlips.length} onClick={printAllSlips}>Imprimir todas las boletas (2 por hoja carta)</button></div>
-      <p>{periodSlips.length} boleta(s) guardada(s) dentro del rango de fechas indicado arriba. Se imprimen en orden alfabético, dos por hoja carta.</p>
+      <div className="attendance-hours-actions"><strong>Boletas de pago del período</strong><button type="button" className="primary-button" disabled={busy} onClick={printAllSlips}>Generar e imprimir todas las boletas (2 por hoja carta)</button></div>
+      <p>Genera las boletas faltantes de todos los trabajadores del rango indicado y las guarda. Imprime una por trabajador, en orden alfabético y dos por hoja carta. Los importes sin datos quedan en blanco.</p>
     </section>
     <label>Buscar boleta<input value={query} onChange={e => setQuery(e.target.value)} placeholder="Persona, referencia o período" /></label>
     {error && <p role="alert">{error}</p>}{busy && <p role="status">Preparando documento…</p>}

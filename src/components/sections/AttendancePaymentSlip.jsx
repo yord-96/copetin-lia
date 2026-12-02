@@ -40,7 +40,7 @@ export default function AttendancePaymentSlip({ people, filters, actorId, onBack
     try {
       const html = buildAttendancePaymentSlip({ person, draft, filters, reference });
       setBusy(true); controller.current = new AbortController();
-      const blob = await api.attendance.generatePaymentSlip({ html, fileName: `${reference}.pdf`, actorId, slip: { reference, personName: person.name, dateFrom: filters.dateFrom, dateTo: filters.dateTo, date: draft.date }, signal: controller.current.signal });
+      const blob = await api.attendance.generatePaymentSlip({ html, fileName: `${reference}.pdf`, actorId, slip: { reference, personKey: personId, personName: person.name, dateFrom: filters.dateFrom, dateTo: filters.dateTo, date: draft.date }, signal: controller.current.signal });
       clearPreview(); previewRef.current = URL.createObjectURL(blob); setPreview(previewRef.current);
     } catch (failure) { if (failure.name !== 'AbortError') setError(failure.message || 'No se pudo generar la boleta. Tus datos siguen aquí; puedes reintentar.'); }
     finally { setBusy(false); }

@@ -2,12 +2,10 @@
 import assert from 'node:assert/strict';
 import { PDFDocument, StandardFonts } from 'pdf-lib';
 import { buildAttendanceSlipsPrint } from './attendanceSlipPrint.js';
-import { selectSlipsForPrint, validateSlipPrintPeriod } from '../../src/utils/attendanceSlipBatch.js';
+import { validateSlipPrintPeriod } from '../../src/utils/attendanceSlipBatch.js';
 
-test('period selection includes every saved slip, keeps duplicates and sorts by person', () => {
-  const rows = [{id:'old',personName:'Otro',dateFrom:'2026-10-01',dateTo:'2026-10-31'}, {id:'l1',personName:'LUIS',dateFrom:'2026-11-01',dateTo:'2026-11-30'}, {id:'k',personName:'KARINA',dateFrom:'2026-11-01',dateTo:'2026-11-15'}, {id:'l2',personName:'LUIS',dateFrom:'2026-11-01',dateTo:'2026-11-30'}];
-  assert.deepEqual(selectSlipsForPrint(rows, {dateFrom:'2026-11-01',dateTo:'2026-11-30'}).map(r=>r.id), ['k','l1','l2']);
-  for (const dateFrom of ['bad','2026-02-30','2026-12-31']) assert.throws(()=>validateSlipPrintPeriod({dateFrom,dateTo:'2026-11-30'}));
+test('invalid or reversed periods are rejected', () => {
+  for (const dateFrom of ['bad', '2026-02-30', '2026-12-31']) assert.throws(() => validateSlipPrintPeriod({ dateFrom, dateTo: '2026-11-30' }));
 });
 
 test('three archived slips produce two letter pages without rebuilding payments', async () => {

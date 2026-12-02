@@ -5,7 +5,7 @@ const directory = () => path.resolve(process.env.ATTENDANCE_SLIPS_DIR || 'data/a
 const file = id => { if (!/^[a-f0-9-]{36}$/.test(id)) throw Object.assign(new Error('Boleta no encontrada.'), { statusCode: 404 }); return path.join(directory(), id + '.json'); };
 export async function saveAttendanceSlip(buffer, metadata, actor) {
   const id = crypto.randomUUID();
-  const row = { id, reference: String(metadata.reference || '').slice(0, 80), personName: String(metadata.personName || '').slice(0, 160), dateFrom: String(metadata.dateFrom || '').slice(0, 10), dateTo: String(metadata.dateTo || '').slice(0, 10), date: String(metadata.date || '').slice(0, 10), createdAt: new Date().toISOString(), createdBy: actor.fullName, pdf: buffer.toString('base64') };
+  const row = { id, personKey: String(metadata.personKey || '').slice(0, 200), reference: String(metadata.reference || '').slice(0, 80), personName: String(metadata.personName || '').slice(0, 160), dateFrom: String(metadata.dateFrom || '').slice(0, 10), dateTo: String(metadata.dateTo || '').slice(0, 10), date: String(metadata.date || '').slice(0, 10), createdAt: new Date().toISOString(), createdBy: actor.fullName, pdf: buffer.toString('base64') };
   await fs.mkdir(directory(), { recursive: true });
   const target = file(id), temporary = target + '.tmp';
   await fs.writeFile(temporary, JSON.stringify(row), { flag: 'wx' });
