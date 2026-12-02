@@ -1077,116 +1077,6 @@ const exportProductsWorkbook = async ({ rows, filters }) => {
   );
 };
 
-const buildPremiumCatalogHtml = ({ rows }) => {
-  const areaMeta = {
-    vajilla: {
-      title: 'Cristaleria y Vajilla',
-      subtitle: 'Piezas para mesa, bar, servicio y montaje fino.',
-      accent: '#0ea5e9',
-      soft: '#e8f7ff',
-    },
-    manteleria: {
-      title: 'Manteleria',
-      subtitle: 'Textiles, caminos, fundas y acabados para vestir el evento.',
-      accent: '#8b5cf6',
-      soft: '#f3efff',
-    },
-    mobiliario: {
-      title: 'Mobiliario',
-      subtitle: 'Mesas, sillas, lounges, estructuras y apoyo operativo.',
-      accent: '#16a34a',
-      soft: '#ecfdf3',
-    },
-  };
-  const groups = INVENTORY_AREAS.map((area) => ({
-    id: area.id,
-    ...(areaMeta[area.id] ?? { title: getInventoryAreaLabel(area.id), subtitle: '', accent: '#e65300', soft: '#fff4ec' }),
-    rows: rows
-      .filter((row) => resolveInventoryArea(row) === area.id)
-      .slice()
-      .sort((left, right) => String(left.name ?? '').localeCompare(String(right.name ?? ''), 'es')),
-  })).filter((group) => group.rows.length > 0);
-  const productCards = (group) => group.rows.map((row) => {
-    const imageSrc = getProductImageSrc(row);
-    const detail = [row.brand, row.itemColor].map((value) => String(value ?? '').trim()).filter(Boolean).join(' - ');
-    return `
-      <article class="product-card">
-        <div class="product-image${imageSrc ? ' has-image' : ' is-empty'}">
-          ${imageSrc ? `
-            <img class="product-image-backdrop" src="${escapeHtml(imageSrc)}" alt="" aria-hidden="true">
-            <img class="product-image-main" src="${escapeHtml(imageSrc)}" alt="${escapeHtml(row.name)}">
-          ` : '<span><b>EL COPETIN</b><small>IMAGEN PENDIENTE</small></span>'}
-        </div>
-        <div class="product-copy">
-          <small>${escapeHtml(row.category || group.title)}</small>
-          <h3>${escapeHtml(row.name)}</h3>
-          <p>${escapeHtml(detail || 'Disponible para eventos')}</p>
-        </div>
-        <footer>
-          <span>${Number(row.total ?? 0)} u.</span>
-        </footer>
-      </article>
-    `;
-  }).join('');
-
-  return `<!doctype html>
-<html>
-<head>
-  <meta charset="utf-8">
-  <title>Catalogo El Copetin</title>
-  <style>
-    *{box-sizing:border-box}
-    body{margin:0;background:#f2ede6;color:#102044;font-family:"Inter","Segoe UI",Arial,sans-serif}
-    .catalog{max-width:1180px;margin:0 auto;background:#fffaf4;min-height:100vh}
-    .actions{position:sticky;top:0;z-index:5;display:flex;justify-content:flex-end;gap:10px;padding:12px 16px;background:rgba(255,255,255,.95);border-bottom:1px solid #eadfd3}
-    .actions button{border:0;border-radius:10px;background:#e65300;color:#fff;padding:10px 14px;font-weight:900;cursor:pointer}
-    .hero{height:508px;background:#050505 url("/imagenes/catalogo-hero-eventos.png") top center/cover no-repeat;border-bottom:1px solid #d85a00}
-    .section{padding:34px 42px 42px;page-break-inside:avoid}
-    .section+.section{border-top:1px solid #eadfd3}
-    .section-head{display:flex;align-items:end;justify-content:space-between;gap:20px;margin-bottom:18px}
-    .kicker{display:inline-flex;border-radius:999px;padding:7px 11px;color:var(--accent);background:var(--soft);font-size:11px;font-weight:900;text-transform:uppercase;letter-spacing:.08em}
-    .section h2{margin:10px 0 5px;font-size:30px;letter-spacing:-.01em}
-    .section p{margin:0;color:#697386;font-size:14px}
-    .section-count{color:var(--accent);font-size:28px;font-weight:950}
-    .grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px}
-    .product-card{min-height:450px;border:1px solid #eadfd3;border-radius:12px;overflow:hidden;background:#fff;display:grid;grid-template-rows:310px 1fr auto;break-inside:avoid;box-shadow:0 10px 24px rgba(16,32,68,.06)}
-    .product-image{position:relative;display:grid;place-items:center;overflow:hidden;background:#f7f3ee;border-bottom:1px solid #f1e5db;isolation:isolate}
-    .product-image.has-image::after{content:"";position:absolute;inset:0;background:linear-gradient(180deg,rgba(255,255,255,.08),rgba(255,255,255,.2));z-index:-1}
-    .product-image-backdrop{position:absolute;inset:-18px;width:calc(100% + 36px);height:calc(100% + 36px);object-fit:cover;filter:blur(18px) saturate(.8);opacity:.2;transform:scale(1.08);z-index:-2}
-    .product-image-main{position:relative;display:block;width:100%;height:100%;padding:12px;object-fit:contain;object-position:center;z-index:1}
-    .product-image.is-empty{background:linear-gradient(145deg,#fffaf4,#f7efe7)}
-    .product-image span{display:grid;place-items:center;gap:7px;color:#d64a00;text-align:center}
-    .product-image span b{font-size:13px;font-weight:950;letter-spacing:.14em}
-    .product-image span small{color:#9a7765;font-size:9px;font-weight:850;letter-spacing:.1em}
-    .product-copy{padding:14px 15px 4px}
-    .product-copy small{color:var(--accent);font-size:11px;font-weight:900;text-transform:uppercase}
-    .product-copy h3{margin:6px 0;color:#102044;font-size:18px;line-height:1.12}
-    .product-copy p{color:#697386;font-size:12px;line-height:1.35}
-    .product-card footer{padding:12px 15px 14px;display:flex;align-items:center;justify-content:flex-start;gap:12px}
-    .product-card footer span{border-radius:999px;background:#f3f4f6;padding:7px 10px;color:#4b5563;font-size:12px;font-weight:900}
-    .foot{padding:28px 42px 38px;color:#697386;font-size:12px;border-top:1px solid #eadfd3}
-    @media print{body{background:#fff}.catalog{max-width:none}.actions{display:none}.hero{height:calc((100vw - 20mm) * .43);min-height:310px;max-height:500px;background-size:cover;background-position:top center}.grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}.section{padding:24px 24px 30px}.product-card{min-height:445px;grid-template-rows:305px 1fr auto;box-shadow:none}.product-image-main{padding:8px}.product-image-backdrop{opacity:.12;filter:blur(14px)}@page{size:A4;margin:10mm}}
-  </style>
-</head>
-<body>
-  <main class="catalog">
-    <div class="actions"><button type="button" onclick="window.print()">Imprimir / guardar PDF</button></div>
-    <section class="hero" aria-label="Catalogo de alquiler para eventos"></section>
-    ${groups.map((group) => `
-      <section class="section" style="--accent:${group.accent};--soft:${group.soft}">
-        <header class="section-head">
-          <div><span class="kicker">${escapeHtml(group.title)}</span><h2>${escapeHtml(group.title)}</h2><p>${escapeHtml(group.subtitle)}</p></div>
-          <strong class="section-count">${group.rows.length}</strong>
-        </header>
-        <div class="grid">${productCards(group)}</div>
-      </section>
-    `).join('')}
-    <footer class="foot">El Copetin - Catalogo referencial para clientes. Las cantidades y disponibilidad se validan al confirmar el contrato.</footer>
-  </main>
-</body>
-</html>`;
-};
-
 const getDateRangeLabel = (dateFrom, dateTo) => {
   if (!dateFrom && !dateTo) return 'Todo el periodo';
   const fromText = dateFrom || '...';
@@ -1587,6 +1477,9 @@ function InventoryDashboardSection({
   onPrintInventoryWeekDocument,
   rentals = [],
 }) {
+  const catalogAbortRef = useRef(null);
+  const [catalogProgress, setCatalogProgress] = useState(null);
+  useEffect(() => () => catalogAbortRef.current?.abort(), []);
   const initialProductFiltersRef = useRef(null);
   if (!initialProductFiltersRef.current) {
     initialProductFiltersRef.current = readStoredProductFilters();
@@ -3975,21 +3868,26 @@ function InventoryDashboardSection({
     }
   };
 
-  const handleExportPremiumCatalog = () => {
-    if (inventoryRows.length === 0) {
-      showMessage('No hay productos para generar el catalogo.', 'error');
-      return;
-    }
-    const catalogWindow = window.open('', '_blank', 'width=1180,height=860');
-    if (!catalogWindow) {
-      showMessage('Chrome bloqueo la ventana del catalogo. Habilita ventanas emergentes para guardar el PDF.', 'error');
-      return;
-    }
-    catalogWindow.document.open();
-    catalogWindow.document.write(buildPremiumCatalogHtml({ rows: inventoryRows }));
-    catalogWindow.document.close();
-    catalogWindow.focus();
-    showMessage('Catalogo abierto. Usa "Imprimir / guardar PDF" para descargarlo.');
+  const handleExportPremiumCatalog = async () => {
+    if (catalogAbortRef.current) return;
+    if (!inventoryRows.length) { showMessage('No hay productos para generar el catalogo.', 'error'); return; }
+    const controller = new AbortController();
+    catalogAbortRef.current = controller;
+    setCatalogProgress({ done: 0, total: inventoryRows.length, phase: 'images' });
+    try {
+      const { generateMiniCatalogPdf } = await import('../../utils/miniInventoryCatalog.js');
+      let lastProgressAt = 0;
+      const result = await generateMiniCatalogPdf({ rows: inventoryRows, signal: controller.signal, onProgress: progress => {
+        const now = performance.now();
+        if (!controller.signal.aborted && (now - lastProgressAt >= 200 || progress.phase === 'saving' || progress.done === progress.total)) {
+          lastProgressAt = now; setCatalogProgress(progress);
+        }
+      } });
+      downloadBlob(`mini-catalogo-el-copetin-${new Date().toISOString().slice(0, 10)}.pdf`, result.blob);
+      showMessage(`Catalogo descargado: ${result.count} productos en ${result.pages} hojas.${result.missingImages ? ` ${result.missingImages} producto(s) con imagen pendiente.` : ''}`);
+    } catch (error) {
+      showMessage(error?.name === 'AbortError' ? 'Generacion del catalogo cancelada.' : error?.message || 'No se pudo generar el catalogo.', error?.name === 'AbortError' ? 'ok' : 'error');
+    } finally { if (catalogAbortRef.current === controller) { catalogAbortRef.current = null; setCatalogProgress(null); } }
   };
 
   const handleKpiLink = (card) => {
@@ -6118,9 +6016,14 @@ function InventoryDashboardSection({
                       >
                         Catalogo web
                       </button>
-                      <button type="button" className="ghost-button inventory-export-btn" onClick={handleExportPremiumCatalog}>
-                        Catalogo PDF
+                      <button type="button" className="ghost-button inventory-export-btn" onClick={handleExportPremiumCatalog} disabled={Boolean(catalogProgress)}>
+                        {catalogProgress ? 'Generando catalogo...' : 'Mini catalogo PDF'}
                       </button>
+                      {catalogProgress && <span className="inventory-catalog-progress" role="status" aria-live="polite">
+                        {catalogProgress.phase === 'saving' ? 'Preparando descarga...' : `${catalogProgress.done} / ${catalogProgress.total} productos`}
+                        <progress value={catalogProgress.done} max={catalogProgress.total} aria-label="Avance del catalogo" />
+                        <button type="button" className="link-button" onClick={() => catalogAbortRef.current?.abort()}>Cancelar</button>
+                      </span>}
                     </>
                   ) : null}
                   <button type="button" className="link-button inventory-export-btn" onClick={handleExport}>

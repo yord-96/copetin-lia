@@ -1,3 +1,4 @@
+import { getProductThumbnail } from '../storage/productThumbnailStore.js';
 import { cashReceiptPath, saveCashReceipt, MAX_CASH_RECEIPT_BYTES } from '../storage/cashReceiptStore.js';
 import { Router, raw } from 'express';
 import {
@@ -433,6 +434,18 @@ router.delete('/api/uploads/lincoln/packages/:filename', requireInternalKey, asy
       return;
     }
     next(error);
+  }
+});
+
+// Same public access as product photos; bounded generation and reusable small JPEGs.
+router.get('/uploads/product-thumbnails/:filename', async (req, res, next) => {
+  try {
+    const filename = await getProductThumbnail(req.params.filename);
+    res.set('Cache-Control', 'public, max-age=2592000');
+    res.type('image/jpeg').sendFile(filename);
+  } catch (error) {
+    if (error.statusCode) { if (error.statusCode === 503) res.set('Retry-After', '5'); res.status(error.statusCode).json({ error: error.message }); }
+    else next(error);
   }
 });
 

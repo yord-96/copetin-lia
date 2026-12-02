@@ -44,11 +44,13 @@
     "express-rate-limit": "^8.5.2",
     "helmet": "^8.1.0",
     "lucide-react": "^1.18.0",
+    "pdf-lib": "^1.17.1",
     "pg": "^8.22.0",
+    "puppeteer-core": "^24.0.0",
     "react": "^19.2.4",
     "react-dom": "^19.2.4",
-    "zod": "^4.4.3",
-    "puppeteer-core": "^24.0.0"
+    "sharp": "^0.35.6",
+    "zod": "^4.4.3"
   },
   "devDependencies": {
     "@eslint/js": "^9.39.4",

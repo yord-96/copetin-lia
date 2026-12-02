@@ -76057,3 +76057,6 @@ body:has(.bigcash-report-backdrop) {
 .orders-selected-combo-group-head .orders-combo-commercial-controls > em { grid-column: 5; justify-self: end; white-space: nowrap; }
 .orders-selected-combo-group-head .orders-qty-stepper { width: 100%; }
 .orders-selected-combo-group-head .orders-qty-stepper input { min-width: 0; width: 100%; }
+
+.inventory-catalog-progress { display: inline-flex; align-items: center; flex-wrap: wrap; gap: 8px; font-size: 12px; }
+.inventory-catalog-progress progress { width: 90px; accent-color: #e65300; }
