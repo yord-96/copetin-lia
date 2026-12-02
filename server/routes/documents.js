@@ -1,3 +1,6 @@
+import { buildAttendanceSlipsPrint } from '../services/attendanceSlipPrint.js';
+import { selectSlipsForPrint, validateSlipPrintPeriod } from '../../src/utils/attendanceSlipBatch.js';
+import { listAttendanceSlips, readAttendanceSlip } from '../storage/attendanceSlipStore.js';
 import { buildWorkedHoursRegister, buildWorkedHoursRegisterHtml } from '../../src/utils/workedHoursRegister.js';
 import { saveAttendanceSlip } from '../storage/attendanceSlipStore.js';
 import { canManageAttendance } from '../../src/utils/attendanceManagement.js';
@@ -794,6 +797,21 @@ router.get('/__copetin_db/inventory/item-loans/:id/pdf', requireInternalKey, asy
     res.setHeader('Content-Length', String(result.buffer.length));
     res.send(result.buffer);
   } catch (error) { next(error); }
+});
+
+router.post('/__copetin_db/attendance/slips-print', requireInternalKey, async (req, res, next) => {
+  try {
+    const snapshot = await getStateSnapshot();
+    const actor = (snapshot.state?.users ?? []).find(row => String(row.id) === String(req.body?.actorId));
+    if (!canManageAttendance(actor)) return res.status(403).json({ error: 'No tienes permiso para imprimir boletas.' });
+    const period = { dateFrom: req.body?.dateFrom, dateTo: req.body?.dateTo };
+    validateSlipPrintPeriod(period);
+    const rows = selectSlipsForPrint(await listAttendanceSlips(), period);
+    const buffer = await buildAttendanceSlipsPrint(rows, readAttendanceSlip);
+    res.type('pdf').set('Cache-Control', 'private, no-store');
+    res.set('Content-Disposition', `inline; filename="Boletas-${period.dateFrom}_${period.dateTo}.pdf"`);
+    res.send(buffer);
+  } catch (error) { if (error.statusCode) return res.status(error.statusCode).json({ error: error.message }); next(error); }
 });
 
 router.post('/__copetin_db/attendance/work-hours-report', requireInternalKey, async (req,res,next) => {

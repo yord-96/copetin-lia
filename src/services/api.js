@@ -4838,6 +4838,12 @@ export const api = {
       if(!response.ok) throw await createServerStateError(response, 'No se pudo generar el registro de horas.');
       return response.blob();
     },
+    printSlips: async ({ actorId, dateFrom, dateTo, signal }) => {
+      const response = await fetch(getServerStateUrl('/attendance/slips-print'), { method: 'POST', cache: 'no-store', signal,
+        headers: getInternalHeaders({ 'Content-Type': 'application/json' }), body: JSON.stringify({ actorId, dateFrom, dateTo }) });
+      if (!response.ok) throw await createServerStateError(response, 'No se pudieron preparar las boletas.');
+      return response.blob();
+    },
     listSlips: actorId => fetchServerJson(getServerStateUrl('/attendance/slips?' + new URLSearchParams({ actorId })), 'No se pudieron cargar las boletas.'),
     slipFile: async (actorId, id, remove = false) => {
       const response = await fetch(getServerStateUrl('/attendance/slips/' + encodeURIComponent(id) + '?' + new URLSearchParams({ actorId })), { method: remove ? 'DELETE' : 'GET', headers: getInternalHeaders(), cache: 'no-store' });
