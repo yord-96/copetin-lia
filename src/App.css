@@ -76026,13 +76026,34 @@ body:has(.bigcash-report-backdrop) {
 .petty-receipt-attachment { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 8px; overflow-wrap: anywhere; }
 @media(max-width:900px) { .accounting-movement-form.is-expense .petty-category-inline-actions { width:100%; flex-wrap:wrap; } }
 
-/* The package owns its price; component rows keep physical quantities. */
+/* Align package pricing with the same columns as its component rows. */
 .orders-wizard-modal .orders-wizard-panel-step-3 .orders-selected-row:has(> .orders-selected-combo-group-head) {
   grid-template-areas: "combo combo combo combo combo combo" "product qty price discount subtotal action" "coverage coverage coverage coverage coverage coverage" !important;
 }
-.orders-wizard-modal .orders-wizard-panel-step-3 .orders-selected-combo-group-head {
-  display: flex !important; grid-area: combo !important; flex-wrap: wrap; gap: 12px;
+.orders-wizard-modal .orders-wizard-panel-step-3 .orders-selected-row > .orders-selected-combo-group-head:first-child {
+  grid-area: combo !important;
+  grid-column: 1 / -1 !important;
+  grid-row: 1 !important;
+  display: grid !important;
+  grid-template-columns: subgrid !important;
+  align-items: center !important;
+  gap: inherit !important;
+  width: auto !important;
+  min-width: 0 !important;
+  max-width: none !important;
+  margin: 0 0 8px !important;
+  padding: 8px 0 14px !important;
+  border: 0 !important;
+  border-bottom: 1px solid var(--border-color, #536173) !important;
+  border-radius: 0 !important;
+  background: transparent !important;
 }
-.orders-combo-commercial-controls { display: flex; align-items: end; flex-wrap: wrap; gap: 12px; }
-.orders-combo-commercial-controls > label { width: 135px; }
-.orders-combo-commercial-controls em { white-space: nowrap; }
+.orders-selected-combo-group-head > span { grid-column: 1; }
+.orders-selected-combo-group-head .orders-combo-commercial-controls { display: contents !important; }
+.orders-selected-combo-group-head .orders-combo-commercial-quantity { grid-column: 2; min-width: 0; display: grid; gap: 4px; }
+.orders-selected-combo-group-head .orders-line-price { grid-column: 3; }
+.orders-selected-combo-group-head .orders-line-discount { grid-column: 4; }
+.orders-selected-combo-group-head .orders-line-field { width: auto !important; min-width: 0; }
+.orders-selected-combo-group-head .orders-combo-commercial-controls > em { grid-column: 5; justify-self: end; white-space: nowrap; }
+.orders-selected-combo-group-head .orders-qty-stepper { width: 100%; }
+.orders-selected-combo-group-head .orders-qty-stepper input { min-width: 0; width: 100%; }

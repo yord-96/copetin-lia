@@ -17461,7 +17461,7 @@ th:nth-child(1),td:nth-child(1){width:3%}th:nth-child(2),td:nth-child(2){width:8
                                   <small>{line.comboQuantity || 1} combo(s) · {comboSiblingLines.length} componente(s) · {comboGroupUnits} unidad(es)</small>
                                 </span>
                                 <div className="orders-combo-commercial-controls">
-                                  <div style={{ display: 'grid', gap: '0.18rem', justifyItems: 'center' }}>
+                                  <div className="orders-combo-commercial-quantity">
                                     <small style={{ fontStyle: 'normal', fontWeight: 800 }}>Cantidad de combos</small>
                                     <div className="orders-qty-stepper">
                                       <button
@@ -17507,7 +17507,7 @@ th:nth-child(1),td:nth-child(1){width:3%}th:nth-child(2),td:nth-child(2){width:8
                                       {[0, 5, 10, 15, 20, 25, 30, 40, 50, 60, 70, 75].map(percent => <option key={percent} value={percent}>{percent}%</option>)}
                                     </select>
                                   </label>
-                                  <em>{line.comboQuantity || 1} combo(s) = {formatBs(comboGroupTotalBs)}</em>
+                                  <em aria-label="Subtotal del combo">{formatBs(comboGroupTotalBs)}</em>
                                 </div>
                               </div>
                             ) : null}
