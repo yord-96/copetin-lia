@@ -8823,6 +8823,12 @@ export const buildContractDocumentHtml = ({
         const unitPriceBs = displayQuantity > 0
           ? Number((lineTotalBs / displayQuantity).toFixed(2))
           : Number(baseUnitPriceBs.toFixed(2));
+        const comboLines = line.comboLineKey ? documentItems.filter(entry => entry.comboLineKey === line.comboLineKey
+          && String(entry.serviceDayId ?? '') === String(line.serviceDayId ?? '')
+          && String(entry.serviceDate ?? '') === String(line.serviceDate ?? '')) : [];
+        const comboQuantity = Math.max(1, Number(line.comboQuantity ?? 1));
+        const comboTotalBs = comboLines.reduce((sum, entry) => sum + getDocumentLineTotalBs(entry, multiplier), 0);
+        const comboHeader = comboLines[0] === line ? `<tr class="rc-combo-price-row"><td></td><td><b>COMBO: ${escapeHtml(line.comboName || 'Combo')}</b><span class="rc-item-meta">Precio por combo; componentes incluidos abajo</span></td><td class="num">${comboQuantity}</td><td class="num">${formatBs(comboTotalBs / comboQuantity)}</td><td class="num">${formatBs(comboTotalBs)}</td><td></td><td></td><td></td></tr>` : '';
         const returnIssueSummary = getReturnIssueSummaryForLine(line);
         const movement = isQuoteDocument ? null : contractDocumentMovement(line, rental);
         const bookDayIndex = hasDailySchedulePricing ? resolveScheduleDayIndexForDocumentLine(line) : hasDurationPricing ? Math.floor(bookReportRows.length / Math.max(1, documentItems.length)) : -1;
@@ -8837,7 +8843,7 @@ export const buildContractDocumentHtml = ({
         });
         contractRowNumber += 1;
         return `
-        <tr class="rc-cat-${escapeHtml(area.className)}">
+        ${comboHeader}<tr class="rc-cat-${escapeHtml(area.className)}">
           <td class="rc-row-index">${contractRowNumber}</td>
           <td>
             <span class="rc-category-chip">${escapeHtml(area.label)}</span>
@@ -8847,8 +8853,8 @@ export const buildContractDocumentHtml = ({
             ${String(line.observation ?? '').trim() ? `<span class="rc-item-observation">${escapeHtml(String(line.observation ?? '').trim())}</span>` : ''}
           </td>
           <td class="num">${displayQuantity}</td>
-          <td class="num">${formatBs(unitPriceBs)}</td>
-          <td class="num">${formatBs(lineTotalBs)}</td>
+          <td class="num">${line.comboLineKey ? 'Incluido' : formatBs(unitPriceBs)}</td>
+          <td class="num">${line.comboLineKey ? 'Incluido' : formatBs(lineTotalBs)}</td>
           <td class="check">${movement?.delivered ? '<span class="rc-movement-mark">E</span>' : ''}</td>
           <td class="check">${movement?.returned ? `<span class="rc-movement-mark">DV${movement.returnedQty < movement.quantity ? `<small class="rc-movement-count">${movement.returnedQty}/${movement.quantity}</small>` : ''}</span>` : ''}</td>
           <td>${returnIssueSummary

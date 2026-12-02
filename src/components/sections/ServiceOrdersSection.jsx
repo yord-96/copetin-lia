@@ -17416,6 +17416,7 @@ th:nth-child(1),td:nth-child(1){width:3%}th:nth-child(2),td:nth-child(2){width:8
                             : [];
                           const isFirstComboLine = Boolean(line.comboLineKey && areaLines[lineIndex - 1]?.comboLineKey !== line.comboLineKey);
                           const isLastComboLine = Boolean(line.comboLineKey && areaLines[lineIndex + 1]?.comboLineKey !== line.comboLineKey);
+                          const comboPriceLine = comboSiblingLines.find(entry => entry.comboPricingRole === 'price') ?? comboSiblingLines[0];
                           const comboGroupTotalBs = comboSiblingLines.reduce((sum, entry) => sum + Number(entry.lineTotalBs ?? 0), 0);
                           const comboGroupUnits = comboSiblingLines.reduce((sum, entry) => sum + Number(entry.quantity ?? 0), 0);
                           const availableStock = getEditableAvailableStock(line);
@@ -17459,7 +17460,7 @@ th:nth-child(1),td:nth-child(1){width:3%}th:nth-child(2),td:nth-child(2){width:8
                                   <strong>{line.comboName || 'Combo configurado'}</strong>
                                   <small>{line.comboQuantity || 1} combo(s) · {comboSiblingLines.length} componente(s) · {comboGroupUnits} unidad(es)</small>
                                 </span>
-                                <div style={{ display: 'flex', alignItems: 'center', gap: '0.55rem' }}>
+                                <div className="orders-combo-commercial-controls">
                                   <div style={{ display: 'grid', gap: '0.18rem', justifyItems: 'center' }}>
                                     <small style={{ fontStyle: 'normal', fontWeight: 800 }}>Cantidad de combos</small>
                                     <div className="orders-qty-stepper">
@@ -17492,7 +17493,21 @@ th:nth-child(1),td:nth-child(1){width:3%}th:nth-child(2),td:nth-child(2){width:8
                                       </button>
                                     </div>
                                   </div>
-                                  <em>{formatBs(comboGroupTotalBs)}</em>
+                                  <label className="orders-line-field orders-line-price">
+                                    <span>Precio por combo</span>
+                                    <input type="text" inputMode="decimal" value={comboPriceLine?.unitPriceInput ?? ''}
+                                      onFocus={selectNumericInput}
+                                      onChange={event => setDraftItemPrice(comboPriceLine.lineKey, event.target.value)}
+                                      onBlur={() => normalizeDraftItemPrice(comboPriceLine.lineKey)}
+                                      aria-label={`Precio por combo ${line.comboName || ''}`} />
+                                  </label>
+                                  <label className="orders-line-field orders-line-discount">
+                                    <span>Descuento del combo</span>
+                                    <select value={String(comboPriceLine?.discountPercent ?? 0)} onChange={event => setDraftItemDiscountPercent(comboPriceLine.lineKey, event.target.value)}>
+                                      {[0, 5, 10, 15, 20, 25, 30, 40, 50, 60, 70, 75].map(percent => <option key={percent} value={percent}>{percent}%</option>)}
+                                    </select>
+                                  </label>
+                                  <em>{line.comboQuantity || 1} combo(s) = {formatBs(comboGroupTotalBs)}</em>
                                 </div>
                               </div>
                             ) : null}
@@ -17731,6 +17746,7 @@ th:nth-child(1),td:nth-child(1){width:3%}th:nth-child(2),td:nth-child(2){width:8
                                 </small>
                               ) : null}
                             </div>
+                            {line.comboLineKey ? <><span className="orders-line-field orders-line-price">Incluido en el combo</span><span className="orders-line-discount" /><strong>Incluido</strong></> : <>
                             <label className="orders-line-field orders-line-price">
                               <span>Precio</span>
                               <input
@@ -17768,6 +17784,7 @@ th:nth-child(1),td:nth-child(1){width:3%}th:nth-child(2),td:nth-child(2){width:8
                               </small>
                             </label>
                             <strong>{formatBs(getDisplayedItemSubtotalBs(line))}</strong>
+                            </>}
                             <button
                               type="button"
                               className="danger-button orders-selected-remove"
@@ -18394,7 +18411,8 @@ th:nth-child(1),td:nth-child(1){width:3%}th:nth-child(2),td:nth-child(2){width:8
                           return (
                             <div key={line.lineKey} className={`orders-side-line${shortageLine ? ' has-shortage' : ''}`}>
                               <span>
-                                {line.quantity}x {line.item.name} - {isCourtesyLine ? 'Cortesía' : `${formatBs(line.unitPriceBs)} c/u`}
+                                {line.comboLineKey && selectedItems.find(entry => entry.comboLineKey === line.comboLineKey) === line ? <small className="orders-side-line-details"><b>{line.comboName}: {line.comboQuantity} combo(s) · {formatBs(selectedItems.filter(entry => entry.comboLineKey === line.comboLineKey).reduce((sum, entry) => sum + getDisplayedItemSubtotalBs(entry), 0))}</b></small> : null}
+                                {line.quantity}x {line.item.name} - {line.comboLineKey ? 'Incluido en el combo' : isCourtesyLine ? 'Cortesía' : `${formatBs(line.unitPriceBs)} c/u`}
                                 {detailParts.length > 0 ? (
                                   <small className="orders-side-line-details">
                                     {detailParts.map((part) => `${part.label}: ${part.value}`).join(' | ')}
@@ -18411,7 +18429,7 @@ th:nth-child(1),td:nth-child(1){width:3%}th:nth-child(2),td:nth-child(2){width:8
                                   </small>
                                 ) : null}
                               </span>
-                              <strong>{formatBs(getDisplayedItemSubtotalBs(line))}</strong>
+                              <strong>{line.comboLineKey ? 'Incluido' : formatBs(getDisplayedItemSubtotalBs(line))}</strong>
                             </div>
                           );
                         })}
