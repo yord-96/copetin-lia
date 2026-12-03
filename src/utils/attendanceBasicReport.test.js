@@ -28,7 +28,7 @@ test('includes more than the screen limit and escapes names and visible filters'
   const html = buildAttendanceBasicReportHtml(report);
   assert.match(html, /&lt;ANA&gt;/);
   assert.doesNotMatch(html, /<ANA>/);
-  assert.match(html, /font-size: 16pt/);
+  assert.match(html, /font-size: 9pt/);
   assert.equal((html.match(/class="time">11:02:03/g) || []).length, 1205);
   assert.match(buildAttendanceBasicReportHtml(buildAttendanceBasicReport([], filters)), /Sin marcas/);
   for (const period of [{ dateFrom: '2026-02-30', dateTo: '2026-03-01' }, { dateFrom: '2026-12-05', dateTo: '2026-12-03' }]) assert.throws(() => buildAttendanceBasicReport([], period), { statusCode: 400 });
