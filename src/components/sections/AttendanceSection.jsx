@@ -139,7 +139,25 @@ function AttendanceSection({
   const [photoPreview, setPhotoPreview] = useState(null);
   const [isReportLoading, setIsReportLoading] = useState(false);
   const [isExportingAttendance, setIsExportingAttendance] = useState(false);
+  const [isPrintingBasic, setIsPrintingBasic] = useState(false);
+  const [basicReportPreview, setBasicReportPreview] = useState(null);
+  const basicReportRequest = useRef(null);
   const [maxIntervalHours, setMaxIntervalHours] = useState(DEFAULT_MAX_INTERVAL_HOURS);
+
+  useEffect(() => () => { basicReportRequest.current?.abort(); }, []);
+  useEffect(() => () => { if (basicReportPreview) URL.revokeObjectURL(basicReportPreview.url); }, [basicReportPreview]);
+
+  const printBasicAttendance = async () => {
+    if (!canManage || isPrintingBasic) return;
+    if (!filters.dateFrom || !filters.dateTo || filters.dateFrom > filters.dateTo) { setError('Selecciona un día o un rango de fechas válido.'); return; }
+    setError(''); setIsPrintingBasic(true);
+    const controller = new AbortController(); basicReportRequest.current = controller;
+    try {
+      const blob = await api.attendance.basicReport({ actorId: currentUser.id, ...filters, signal: controller.signal });
+      if (!controller.signal.aborted) setBasicReportPreview({ url: URL.createObjectURL(blob), fileName: `Asistencia-basica-${filters.dateFrom}_${filters.dateTo}.pdf` });
+    } catch (error) { if (error.name !== 'AbortError') setError(error.message || 'No se pudo generar el reporte básico.'); }
+    finally { if (!controller.signal.aborted) setIsPrintingBasic(false); }
+  };
 
   useEffect(() => () => {
     if (photoDraft?.previewUrl) {
@@ -722,6 +740,9 @@ function AttendanceSection({
               <strong>{isReportLoading ? '…' : filteredRecords.length}</strong>
               {canManage ? <details className="attendance-actions"><summary aria-label="Opciones de asistencias">⋮</summary><div><button type="button" onClick={() => openManager()}>Crear asistencia</button></div></details> : null}
               <button type="button" className="ghost-button" onClick={() => setHoursOpen(true)} disabled={isReportLoading}>Ver horas</button>
+              {canManage && <button type="button" className="ghost-button" onClick={printBasicAttendance} disabled={isPrintingBasic || isReportLoading} title="Imprimir las marcas del rango y filtros seleccionados, agrupadas por trabajador">
+                {isPrintingBasic ? 'Preparando reporte...' : 'Imprimir reporte básico'}
+              </button>}
 {canManage &&               <button
                 type="button"
                 className="ghost-button"
@@ -855,6 +876,13 @@ function AttendanceSection({
         </article>
       </section>
       {hoursOpen && <Suspense fallback={<p role="status">Abriendo horas de asistencia…</p>}><AttendanceHoursModal currentUser={currentUser} filters={filters} maxIntervalHours={maxIntervalHours} onClose={() => setHoursOpen(false)} onCreate={canManage ? () => { setHoursOpen(false); openManager(); } : undefined} /></Suspense>}
+      {canManage && basicReportPreview && <div className="orders-modal-backdrop document-preview-backdrop">
+        <section className="orders-modal" role="dialog" aria-modal="true" aria-label="Reporte básico de asistencia" style={{ width: 'min(1100px, 96vw)', maxHeight: '94vh' }}>
+          <header className="orders-modal-head"><div><h3>Reporte básico de asistencia</h3><p>Entradas y salidas por trabajador, con horas exactas.</p></div><button type="button" className="ghost-button" onClick={() => setBasicReportPreview(null)}>Cerrar</button></header>
+          <div style={{ display: 'flex', gap: 16, flexWrap: 'wrap', padding: '12px 0' }}><a href={basicReportPreview.url} target="_blank" rel="noopener noreferrer">Abrir / imprimir</a><a href={basicReportPreview.url} download={basicReportPreview.fileName}>Descargar PDF</a></div>
+          <iframe title="Reporte básico de asistencia" src={basicReportPreview.url} style={{ width: '100%', height: '70vh', border: 0 }} />
+        </section>
+      </div>}
       {canManage && managementDraft ? <div className="orders-modal-backdrop">
         <form className="orders-modal receipt-editor-modal" onSubmit={saveManagedAttendance} onClick={event => event.stopPropagation()}>
           <header className="orders-modal-head"><div><h3>{managementDraft.id ? 'Editar asistencia' : 'Crear asistencia'}</h3><p>Usuario, fecha, hora y datos de la marca.</p></div><button type="button" className="orders-modal-close" disabled={managementBusy} onClick={() => setManagementDraft(null)}>×</button></header>

@@ -4833,6 +4833,12 @@ export const api = {
     printHistoryReport: (payload) => callBridge('cash', 'printHistoryReport', false, payload),
   },
   attendance: {
+    basicReport: async ({ actorId, dateFrom, dateTo, type = 'all', query = '', signal }) => {
+      const response = await fetch(getServerStateUrl('/attendance/basic-report'), { method: 'POST', cache: 'no-store', signal,
+        headers: getInternalHeaders({ 'Content-Type': 'application/json' }), body: JSON.stringify({ actorId, dateFrom, dateTo, type, query }) });
+      if (!response.ok) throw await createServerStateError(response, 'No se pudo generar el reporte básico de asistencia.');
+      return response.blob();
+    },
     workedHoursReport: async ({ actorId, dateFrom, dateTo, maxIntervalHours, signal }) => {
       const response = await fetch(getServerStateUrl('/attendance/work-hours-report'), { method: 'POST', cache:'no-store', signal, headers: getInternalHeaders({'Content-Type':'application/json'}), body:JSON.stringify({actorId,dateFrom,dateTo,maxIntervalHours}) });
       if(!response.ok) throw await createServerStateError(response, 'No se pudo generar el registro de horas.');

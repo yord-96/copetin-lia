@@ -1,5 +1,6 @@
 import { prepareAllAttendanceSlips, renderAttendanceSlipBatch } from '../services/attendanceSlipBatchGeneration.js';
 import { buildAttendanceSlipsPrint } from '../services/attendanceSlipPrint.js';
+import { buildAttendanceBasicReport, buildAttendanceBasicReportHtml } from '../../src/utils/attendanceBasicReport.js';
 import { validateSlipPrintPeriod } from '../../src/utils/attendanceSlipBatch.js';
 import { listAttendanceSlips, readAttendanceSlip } from '../storage/attendanceSlipStore.js';
 import { buildWorkedHoursRegister, buildWorkedHoursRegisterHtml } from '../../src/utils/workedHoursRegister.js';
@@ -10,7 +11,7 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import { createHmac, timingSafeEqual } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
-import { getStateSnapshot } from '../storage/fileStateStore.js';
+import { getStateSnapshot, getAttendanceStateSnapshot } from '../storage/fileStateStore.js';
 import { recoverInventoryDocumentRental } from '../services/inventoryDocumentContext.js';
 import {
   renderHtmlDocumentToPdf,
@@ -825,6 +826,19 @@ router.post('/__copetin_db/attendance/slips-print', requireInternalKey, async (r
     res.type('pdf').set('Cache-Control', 'private, no-store');
     res.set('Content-Disposition', `inline; filename="Boletas-${period.dateFrom}_${period.dateTo}.pdf"`);
     res.send(buffer);
+  } catch (error) { if (error.statusCode) return res.status(error.statusCode).json({ error: error.message }); next(error); }
+});
+
+router.post('/__copetin_db/attendance/basic-report', requireInternalKey, async (req, res, next) => {
+  try {
+    const snapshot = await getAttendanceStateSnapshot();
+    const actor = (snapshot.state?.users ?? []).find(row => String(row.id) === String(req.body?.actorId));
+    if (!canManageAttendance(actor)) return res.status(403).json({ error: 'No tienes permiso para imprimir el reporte básico de asistencia.' });
+    const report = buildAttendanceBasicReport(snapshot.state?.attendanceRecords, {
+      dateFrom: req.body?.dateFrom, dateTo: req.body?.dateTo, type: req.body?.type ?? 'all', query: String(req.body?.query ?? '').trim(),
+    });
+    const result = await renderHtmlDocumentToPdf({ html: buildAttendanceBasicReportHtml(report), fileName: `Asistencia-basica-${report.dateFrom}_${report.dateTo}.pdf` });
+    res.type('pdf').set('Cache-Control', 'private, no-store').set('Content-Disposition', `inline; filename="${result.fileName}"`).send(result.buffer);
   } catch (error) { if (error.statusCode) return res.status(error.statusCode).json({ error: error.message }); next(error); }
 });
 
