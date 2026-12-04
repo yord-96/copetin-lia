@@ -9,7 +9,7 @@ import { getOwnerProfilePhoto } from '../../utils/ownerTablet.js';
 import './owner-tablet.css';
 
 const priority = ['asistencia', 'caja', 'alquiler', 'items', 'disponibilidad', 'inventario', 'recibos', 'proveedores', 'personal', 'devolucion', 'contabilidad', 'resumen', 'usuarios', 'categorias'];
-const labels = { resumen: 'Resumen', alquiler: 'Órdenes', caja: 'Calendario' };
+const labels = { resumen: 'Resumen', alquiler: 'Órdenes de Servicio', caja: 'Calendario' };
 const sections = [...operationTabs, ...configTabs];
 
 export default function OwnerTabletWorkspace({ currentUser, onNavigate, onLogout, isNavigating, children }) {

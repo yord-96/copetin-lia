@@ -17,7 +17,7 @@ export default function OwnerEmployeeDetail({ person, date, onClose }) {
       if (event.key === 'Tab') { const controls = [...dialog.current.querySelectorAll('button,a[href],input')]; const first=controls[0],last=controls.at(-1); if(event.shiftKey && document.activeElement===first){event.preventDefault();last?.focus();}else if(!event.shiftKey&&document.activeElement===last){event.preventDefault();first?.focus();} }
     }}>
       <button type="button" className="lia-detail-x" ref={close} onClick={onClose} aria-label="Cerrar ficha"><X /></button>
-      <div className="lia-detail-profile"><OwnerAvatar photoUrl={person.photoUrl} name={person.name} loading="eager" /><h2 id="lia-person-title">{person.name}</h2><p>{ownerDayLabel(date)}</p></div>
+      <div className="lia-detail-profile"><OwnerAvatar photoUrl={person.photoUrl} name={person.name} workerId={person.key} loading="eager" /><h2 id="lia-person-title">{person.name}</h2><p>{ownerDayLabel(date)}</p><p className="lia-detail-state">{person.issues?.length ? 'Revisar marcaciones' : person.marks.at(-1)?.type === 'entrada' ? 'Última marca: entrada' : person.marks.at(-1)?.type === 'salida' ? 'Última marca: salida' : 'Sin registros'}</p></div>
       <div className="lia-detail-hours"><Clock3 size={26} /><div><span>Horas trabajadas</span><strong>{person.workedMinutes == null ? 'Sin horas calculadas' : `${formatAttendanceSpan(person.workedMinutes)} h`}</strong></div></div>
       <p className="lia-detail-note">Jornadas iniciadas este día. Se utiliza el cálculo de asistencia existente, con su límite de 18 horas por intervalo.</p>
       {person.pending && <p className="lia-detail-warning">Hay una entrada pendiente de salida.</p>}

@@ -3,29 +3,29 @@
 .lia-tablet :where(button, input) { font: inherit; }
 .lia-tablet button { cursor: pointer; touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
 .lia-tablet button:focus-visible, .lia-tablet input:focus-visible { outline: 3px solid #a94200; outline-offset: 4px; }
-.lia-header { position: sticky; top: 0; z-index: 30; min-height: 102px; padding: 16px max(24px, calc((100vw - 1220px) / 2)); display: flex; align-items: center; justify-content: space-between; gap: 20px; background: linear-gradient(110deg, #e65c00, #d34a00); border-bottom: 2px solid #f9b174; box-shadow: 0 4px 18px #983b0010; }
+.lia-header { position: sticky; top: 0; z-index: 30; min-height: 88px; padding: 10px max(24px, calc((100vw - 1220px) / 2)); display: flex; align-items: center; justify-content: space-between; gap: 20px; background: linear-gradient(110deg, #e65c00, #d34a00); border-bottom: 2px solid #f9b174; box-shadow: 0 4px 18px #983b0010; }
 .lia-brand { display: flex; align-items: center; gap: 22px; color: #fff; font-size: 21px; font-weight: 750; }
-.lia-brand img { width: 172px; height: 62px; padding: 6px; background: #fffaf4; border-radius: 13px; object-fit: contain; }
+.lia-brand img { width: 190px; height: 64px; padding: 6px; background: #fffaf4; border-radius: 13px; object-fit: contain; }
 .lia-brand > span { padding-left: 22px; border-left: 1px solid #ffb67d; }
 .lia-header-actions { display: flex; gap: 12px; }
 .lia-header-actions button, .lia-icon-button, .lia-today, .lia-back { display: inline-flex; align-items: center; justify-content: center; gap: 9px; min-height: 50px; padding: 11px 18px; border: 1px solid #e8c7b1; border-radius: 18px; background: #fffaf6; color: var(--lia-ink); font-weight: 750; font-size: 17px; box-shadow: 0 3px 3px #803b0010; }
 .lia-header-actions button { box-shadow: 0 3px 0 #97390035; border: 1px solid #fff; }
-.lia-main { max-width: 1216px; margin: 0 auto; padding: 32px 24px 48px; }
-.lia-tablet h1 { margin: 0; color: var(--lia-ink); font-size: 38px; font-weight: 850; letter-spacing: -.035em; line-height: 1.15; }
-.lia-home-hello { display: flex; align-items: center; justify-content: center; gap: 26px; margin: 8px auto 32px; }
-.lia-welcome-avatar { width: 140px; height: 140px; flex-shrink: 0; border-radius: 50%; padding: 7px; background: #ffdfbf; box-shadow: inset 0 0 0 2px #fff2e4; }
+.lia-main { max-width: 1366px; margin: 0 auto; padding: 32px 24px 48px; }
+.lia-tablet h1 { margin: 0; color: var(--lia-ink); font-size: 38px; font-weight: 700; letter-spacing: -.035em; line-height: 1.15; }
+.lia-home-hello { display: flex; align-items: center; justify-content: flex-start; gap: 24px; margin: 0 auto 24px; }
+.lia-welcome-avatar { width: 112px; height: 112px; flex-shrink: 0; border-radius: 50%; padding: 7px; background: #ffdfbf; box-shadow: inset 0 0 0 2px #fff2e4; }
 .lia-welcome-avatar img { width: 100%; height: 100%; object-fit: cover; border-radius: 50%; }
-.lia-home-hello h1 { font-size: 44px; }
+.lia-home-hello h1 { font-size: 40px; }
 .lia-home-hello p { margin: 12px 0 0; padding: 11px 21px; border-radius: 28px; background: #ffe2c7; font-size: 21px; font-weight: 650; }
 .lia-sunburst { position: relative; width: 38px; height: 70px; align-self: flex-start; margin: 20px 0 0 -13px; }
 .lia-sunburst i { position: absolute; width: 7px; height: 23px; border-radius: 5px; background: #ff931c; transform: rotate(25deg); }
 .lia-sunburst i:nth-child(2) { left: 17px; top: 17px; transform: rotate(59deg); }
 .lia-sunburst i:nth-child(3) { left: 19px; top: 43px; height: 16px; transform: rotate(95deg); }
-.lia-menu { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); justify-items: center; gap: 30px 24px; max-width: 1000px; margin: 0 auto; }
-.lia-menu-tile { --tile-top: #ffe1b8; --tile-base: #ffc784; --tile-edge: #eda05b; display: flex; flex-direction: column; align-items: center; justify-content: center; width: 230px; max-width: 100%; aspect-ratio: 1; padding: 10px 20px 21px; border-radius: 50%; border: 2px solid var(--tile-edge); color: #3e281b; background: radial-gradient(ellipse at 35% 23%, #ffffffc9, transparent 65%), linear-gradient(150deg, var(--tile-top), var(--tile-base)); box-shadow: inset 0 3px 4px #fff9, inset 0 -5px 7px #7a492117, 0 5px 0 var(--tile-edge), 0 13px 21px #8b50221a; transition: transform 140ms ease, box-shadow 140ms ease; }
-.lia-menu-tile:active { transform: translateY(4px) scale(.98); box-shadow: inset 0 3px 6px #fff9, 0 1px 0 var(--tile-edge), 0 5px 12px #8b50221a; }
+.lia-menu { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); justify-items: center; gap: 30px 24px; max-width: none; margin: 0 auto; }
+.lia-menu-tile { --tile-top: #ffe1b8; --tile-base: #ffc784; --tile-edge: #eda05b; display: flex; flex-direction: column; align-items: center; justify-content: center; width: 272px; max-width: 100%; aspect-ratio: 1; padding: 10px 20px 21px; border-radius: 50%; border: 2px solid var(--tile-edge); color: #3e281b; background: radial-gradient(ellipse at 35% 23%, #ffffffc9, transparent 65%), linear-gradient(150deg, var(--tile-top), var(--tile-base)); box-shadow: inset 0 3px 4px #fff9, inset 0 -5px 7px #7a492117, 0 5px 0 var(--tile-edge), 0 13px 21px #8b50221a; transition: transform 180ms ease, box-shadow 140ms ease; }
+.lia-menu-tile:active { transform: translateY(4px) scale(.96); box-shadow: inset 0 3px 6px #fff9, 0 1px 0 var(--tile-edge), 0 5px 12px #8b50221a; }
 .lia-menu-tile strong { display: block; font-size: 24px; font-weight: 850; line-height: 1.1; max-width: 180px; }
-.lia-module-illustration { display: block; width: 160px; height: 147px; flex-shrink: 0; margin-bottom: -1px; overflow: visible; }
+.lia-module-illustration { display: block; width: 155px; height: 155px; flex-shrink: 0; margin-bottom: -1px; overflow: visible; }
 .lia-tile-asistencia { --tile-top: #ffe7bc; --tile-base: #ffd391; --tile-edge: #ef970f; border-width: 4px; }
 .lia-tile-caja, .lia-tile-usuarios { --tile-top: #e6f6ff; --tile-base: #bbdff8; --tile-edge: #a7d1ec; }
 .lia-tile-alquiler, .lia-tile-contabilidad { --tile-top: #eef7d3; --tile-base: #d5edaa; --tile-edge: #bed78d; }
@@ -35,14 +35,14 @@
 .lia-tile-disponibilidad { --tile-top: #e5faf4; --tile-base: #b9e7db; --tile-edge: #9acfc1; }
 .lia-tile-proveedores { --tile-top: #f0f1d8; --tile-base: #dae0af; --tile-edge: #c2cb93; }
 .lia-tile-devolucion, .lia-tile-categorias { --tile-top: #e7edf9; --tile-base: #c4d4ef; --tile-edge: #acbdd9; }
-.lia-back { min-width: 126px; margin: 0 0 18px; padding: 9px 17px; }
+.lia-back { min-width: 126px; margin: 0; padding: 9px 17px; }
 .lia-page-heading { display: flex; justify-content: space-between; align-items: center; gap: 18px; margin-bottom: 22px; }
 .lia-attendance-title { display: flex; align-items: center; gap: 18px; }
 .lia-attendance-title > svg { color: #f27a13; }
 .lia-icon-button { width: 50px; padding: 10px; flex-shrink: 0; }
 .lia-day-toolbar { position: relative; display: grid; grid-template-columns: 50px minmax(0, 1fr) 50px auto; align-items: center; gap: 12px; margin-bottom: 18px; }
 .lia-calendar { min-width: 0; }
-.lia-date-trigger { display: flex; align-items: center; justify-content: center; gap: 14px; width: 100%; min-height: 58px; padding: 12px 16px; border: 1px solid #e1cbbc; border-radius: 22px; background: #fffcf9; color: var(--lia-ink); font-size: 19px; font-weight: 750; box-shadow: 0 3px 4px #8c4c2810; }
+.lia-date-trigger { display: flex; align-items: center; justify-content: center; gap: 14px; width: 100%; min-height: 58px; padding: 12px 16px; border: 1px solid #e1cbbc; border-radius: 22px; background: #fffcf9; color: var(--lia-ink); font-size: 21px; font-weight: 650; box-shadow: 0 3px 4px #8c4c2810; }
 .lia-date-trigger > span { min-width: 0; }
 .lia-date-trigger svg { flex-shrink: 0; }
 .lia-today { background: #ffe9d3; color: #b04d0c; border-color: #ffdab7; box-shadow: none; }
@@ -62,7 +62,7 @@
 .lia-day-counts > div { display: flex; align-items: center; justify-content: center; gap: 10px; padding: 11px; border: 1px solid #ecdace; border-radius: 17px; background: #fffdfa; }
 .lia-day-counts strong { font-size: 25px; line-height: 1; color: #7e4c2c; }
 .lia-day-counts span { font-size: 14px; color: #725c4e; }
-.lia-people-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 18px; align-items: start; }
+.lia-people-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 18px; align-items: stretch; }
 .lia-person { --status: #bfb9b6; --time-bg: #f2efec; padding: 16px 12px 12px; border: 1px solid #ead6c7; border-radius: 26px; background: #fffcf9; text-align: center; box-shadow: 0 4px 9px #a5683810; }
 .lia-person.entrada { --status: #6aab27; --time-bg: #edf5de; }
 .lia-person.salida { --status: #5395c6; --time-bg: #e8f2fc; }
@@ -72,10 +72,10 @@
 .lia-avatar > img { display: block; width: 100%; height: 100%; border-radius: 50%; object-fit: cover; }
 .lia-avatar > i { position: absolute; right: -4px; bottom: 0; width: 25px; height: 25px; border: 4px solid #fffcf9; border-radius: 50%; background: var(--status); }
 .lia-person-name { display: flex; align-items: center; justify-content: center; min-height: 48px; max-width: 100%; font-size: 18px; font-weight: 850; line-height: 1.23; overflow-wrap: anywhere; }
-.lia-person-status { display: block; margin: 7px 0 12px; color: #755d4e; font-size: 12px; }
+.lia-person-status { display: block; margin: 7px 0 12px; color: #755d4e; font-size: 15px; }
 .lia-person-times { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 7px; }
 .lia-person-times > div { min-width: 0; padding: 10px 4px; border-radius: 14px; background: var(--time-bg); }
-.lia-person-times h3 { font-size: 14px; font-weight: 550; color: #6d5a4c; margin: 0 0 7px; }
+.lia-person-times h3 { font-size: 17px; font-weight: 550; color: #6d5a4c; margin: 0 0 7px; }
 .lia-person-times time { display: block; font-size: 21px; font-weight: 850; line-height: 1.4; font-variant-numeric: tabular-nums; color: var(--lia-ink); }
 .lia-no-time { display: block; font-size: 14px; color: #86776d; min-height: 29px; line-height: 29px; }
 .lia-loading { padding: 48px 16px; text-align: center; color: #927560; }
@@ -103,7 +103,80 @@
 .lia-mark-history .salida > svg { color: #4e8cbc; }
 .lia-mark-history time { margin-left: auto; font-size: 22px; font-weight: 800; font-variant-numeric: tabular-nums; }
 .lia-detail-close { display: block; width: 100%; margin-top: 24px; min-height: 56px; border: 0; border-radius: 18px; background: #e65c00; color: white; font-size: 20px; font-weight: 750; }
-@media (max-width: 1100px) { .lia-menu { grid-template-columns: repeat(2, minmax(0, 1fr)); max-width: 660px; gap: 30px 38px; } .lia-people-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+@media (max-width: 1100px) { .lia-menu { grid-template-columns: repeat(2, minmax(0, 1fr)); max-width: none; gap: 24px 36px; } .lia-people-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
 @media (max-width: 700px) { .lia-header { min-height: 85px; padding: 12px 16px; gap: 12px; } .lia-brand { gap: 0; } .lia-brand img { width: 130px; height: 54px; } .lia-brand > span { display: none; } .lia-header-actions { gap: 7px; } .lia-header-actions button { padding: 10px 11px; gap: 6px; font-size: 15px; } .lia-main { padding: 22px 16px; } .lia-home-hello { gap: 14px; margin-bottom: 26px; } .lia-welcome-avatar { width: 98px; height: 98px; padding: 5px; } .lia-home-hello h1 { font-size: 33px; } .lia-home-hello p { font-size: 15px; padding: 9px 12px; } .lia-sunburst { display: none; } .lia-menu { gap: 24px 16px; } .lia-menu-tile { width: 205px; padding: 8px 10px 16px; } .lia-module-illustration { width: 140px; height: 125px; } .lia-menu-tile strong { font-size: 21px; } .lia-people-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; } .lia-person { padding: 15px 9px 9px; } .lia-avatar { width: 100px; height: 100px; } .lia-person-name { font-size: 16px; } .lia-person-times time { font-size: 18px; } .lia-person-times h3, .lia-no-time { font-size: 12px; } .lia-day-toolbar { grid-template-columns: 48px minmax(0,1fr) 48px auto; gap: 6px; } .lia-icon-button { width: 48px; } .lia-date-trigger { font-size: 14px; gap: 6px; padding: 9px 7px; } .lia-date-trigger > svg:last-child { display: none; } .lia-calendar-panel { left: -8px; } .lia-today { padding: 10px; font-size: 15px; } .lia-day-counts { gap: 7px; } .lia-day-counts > div { flex-direction: column; gap: 7px; padding: 10px 4px; } .lia-day-counts span { font-size: 12px; } .lia-attendance-title { gap: 10px; } .lia-attendance-title > svg { width: 43px; } .lia-tablet h1 { font-size: 32px; } .lia-detail-backdrop { padding: 12px; } .lia-detail { padding: 24px 18px; } }
 @media (max-width: 420px) { .lia-menu-tile { padding-bottom: 13px; } .lia-module-illustration { width: 112px; height: 103px; } .lia-menu-tile strong { font-size: 19px; } .lia-person-times time { font-size: 15px; } .lia-person-status { font-size: 11px; } .lia-welcome-avatar { width: 86px; height: 86px; } }
 @media (prefers-reduced-motion: reduce) { .lia-menu-tile { transition: none; } }
+
+/* Second tablet iteration: wider layout and clearer attendance hierarchy. */
+.lia-main { width: 94%; padding: 24px 0 32px; }
+.lia-module { width: 100%; padding: 24px; }
+.lia-sunburst { display: none; }
+.lia-home-hello p { background: none; padding: 0; border-radius: 0; font-size: 22px; font-weight: 450; margin-top: 8px; }
+.lia-header-actions button { min-width: 108px; min-height: 54px; font-size: 19px; }
+.lia-menu { grid-template-columns: repeat(6,minmax(0,1fr)); column-gap: 32px; row-gap: 24px; }
+.lia-menu-tile { grid-column: span 2; border-width: 2px; }
+.lia-menu-tile:last-child:nth-child(3n + 1) { grid-column: 3 / span 2; }
+.lia-tile-resumen { --tile-top: #fff4d4; --tile-base: #ffe3a0; --tile-edge: #e9cb83; }
+.lia-page-heading { min-height: 68px; margin-bottom: 16px; gap: 16px; }
+.lia-attendance-title { margin-right: auto; gap: 12px; }
+.lia-attendance-title h1 { font-size: 35px; }
+.lia-attendance-title > svg { width: 40px; height: 40px; }
+.lia-refresh { width: auto; min-width: 54px; padding: 12px; font-size: 17px; }
+.lia-day-toolbar > button { min-height: 58px; }
+.lia-search > svg { flex-shrink: 0; }
+.lia-search button { display: grid; place-items: center; flex-shrink: 0; width: 48px; height: 48px; border: 0; border-radius: 50%; background: #f5e9dd; color: #655d57; }
+.lia-day-counts > button { display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 10px; min-height: 80px; padding: 10px; border: 2px solid transparent; border-radius: 18px; color: #344a5a; background: #eaf2f7; }
+.lia-day-counts > .lia-filter-marked { background: #edf5e8; color: #3f702e; }
+.lia-day-counts > .lia-filter-unmarked { background: #efedeb; color: #655d57; }
+.lia-day-counts > button[aria-pressed="true"] { border-color: currentColor; box-shadow: inset 0 0 0 2px #ffffffa0; filter: saturate(1.3); }
+.lia-day-counts strong { font-size: 30px; color: inherit; }
+.lia-day-counts span { font-size: 17px; color: inherit; }
+.lia-calendar-jump { display: grid; grid-template-columns: 1fr 100px; gap: 12px; margin-bottom: 12px; }
+.lia-calendar-jump label { font-size: 15px; color: #655d57; }
+.lia-calendar-jump select,.lia-calendar-jump input { width: 100%; min-height: 48px; padding: 6px; background: #fff; color: #29231f; border: 1px solid #dfc7b5; border-radius: 10px; font: inherit; font-size: 18px; }
+.lia-month-grid button { font-size: 21px; }
+.lia-person { display: flex; flex-direction: column; background: #fff; border-radius: 23px; --status: #969696; }
+.lia-person.entrada { --status: #489b35; }
+.lia-person.salida { --status: #3286cc; }
+.lia-person.issue { --status: #e89120; }
+.lia-avatar { width: 120px; height: 120px; }
+.lia-initials { display: flex; align-items: center; justify-content: center; width: 100%; height: 100%; border-radius: 50%; font-size: 36px; font-weight: 650; }
+.lia-person-name { text-transform: capitalize; min-height: 52px; font-size: 21px; }
+.lia-person-status { font-size: 15px; min-height: 36px; margin: 6px 0 10px; color: #655d57; display: flex; align-items: center; justify-content: center; gap: 6px; }
+.lia-person-status::before { content: ''; width: 8px; height: 8px; border-radius: 50%; background: var(--status); flex-shrink: 0; }
+.lia-person-times { flex: 1; }
+.lia-person-times > .entrada { background: #edf5e8; }
+.lia-person-times > .salida { background: #eaf3fb; }
+.lia-person-times > .empty { background: #f1efed; }
+.lia-person-times h3 { display: flex; align-items: center; justify-content: center; gap: 3px; font-size: 17px; }
+.lia-person-times time { font-size: clamp(20px,2.2vw,24px); font-weight: 650; }
+.lia-no-time { font-size: 15px; line-height: 1.4; }
+.lia-no-time b { display: block; font-size: 27px; line-height: 1.2; }
+.lia-see-all { min-height: 48px; border: 1px solid #dfc7b5; border-radius: 12px; background: #fff8ef; color: #9d440a; margin-top: 10px; font-size: 17px; }
+.lia-detail-profile > .lia-initials { width: 126px; height: 126px; margin: auto; }
+.lia-detail-profile .lia-detail-state { margin-top: 10px; font-size: 17px; font-weight: 600; }
+.lia-mark-history li { border-left: 4px solid #3286cc; padding-left: 12px; background: #eef5fb; margin-bottom: 8px; border-radius: 8px; }
+.lia-mark-history li.entrada { border-left-color: #489b35; background: #eff6eb; }
+@media (max-width:1100px) {
+ .lia-menu { grid-template-columns: repeat(4,minmax(0,1fr)); }
+ .lia-menu-tile:last-child:nth-child(3n + 1) { grid-column: span 2; }
+ .lia-menu-tile:last-child:nth-child(odd) { grid-column: 2 / span 2; }
+}
+@media (max-width:900px) { .lia-people-grid { grid-template-columns: repeat(2,minmax(0,1fr)); } }
+@media (max-width:700px) {
+ .lia-main { width: 94%; } .lia-menu { column-gap: 16px; } .lia-menu-tile { width: min(100%,230px); } .lia-menu-tile strong { font-size: 22px; }
+ .lia-welcome-avatar { width: 100px; height: 100px; } .lia-home-hello h1 { font-size: 34px; } .lia-home-hello p { font-size: 18px; }
+ .lia-refresh span { display: none; } .lia-back { min-width: 0; padding: 10px; } .lia-attendance-title h1 { font-size: 28px; } .lia-attendance-title > svg { display: none; }
+ .lia-page-heading { gap: 10px; } .lia-day-counts span { font-size: 15px; } .lia-day-counts strong { font-size: 28px; }
+ .lia-person-name { font-size: 19px; } .lia-person-status { font-size: 15px; } .lia-person-times h3 { font-size: 15px; } .lia-person-times h3 svg { display: none; }
+ .lia-person-times time { font-size: 19px; } .lia-no-time { font-size: 14px; } .lia-avatar { width: 110px; height: 110px; }
+}
+@media (max-width:420px) { .lia-person-times time { font-size: 15px; } .lia-menu-tile strong { font-size: 18px; } .lia-home-hello p { font-size: 16px; } }
+.lia-tablet .lia-search input { font-size: 20px; font-family: inherit; font-weight: 400; }
+.lia-tablet .lia-menu-tile strong { font-weight: 650; }
+.lia-tablet .lia-person-name { font-weight: 650; }
+.lia-tablet .lia-person-times time { font-weight: 650; }
+.lia-tablet .lia-search input::placeholder { font-size: 20px; }
+.lia-tablet .lia-calendar-jump input,.lia-tablet .lia-calendar-jump select { font-size: 18px; }
+.lia-tablet .lia-detail-profile h2 { font-weight: 650; color: var(--lia-ink); }
