@@ -15,7 +15,8 @@ import { cancellationRecords, cancellationPreview, applyCancellationSettlement, 
 import { applyInventoryStockMovement, applyClientUpdate } from '../../src/services/webBridge.js';
 import { getOutstandingInventoryLineQuantity } from '../../src/utils/availability.js';
 import { manageAttendance, canManageAttendance } from '../../src/utils/attendanceManagement.js';
-import { canManageAccounting } from '../../src/utils/permissions.js';
+import { isOwnerTabletUser, buildOwnerAttendanceDay } from '../../src/utils/ownerTablet.js';
+import { canManageAccounting, canAccessTab } from '../../src/utils/permissions.js';
 import { attendanceNeedsPhoto } from '../../src/utils/attendancePolicy.js';
 import { syncEconomicDepositOperations } from '../../src/utils/economicDepositOperations.js';
 import { syncEconomicLedgerCashDate } from '../../src/utils/economicLedgerCashDates.js';
@@ -4376,6 +4377,17 @@ router.get('/__copetin_db/attendance/users', async (_req, res, next) => {
   } catch (error) {
     next(error);
   }
+});
+
+router.get('/__copetin_db/attendance/owner-day', async (req, res, next) => {
+  try {
+    const snapshot = await getAttendanceStateSnapshot();
+    const actor = (snapshot.state?.users ?? []).find(user => String(user.id) === String(req.query.actorId));
+    if (!isOwnerTabletUser(actor) || !canAccessTab(actor, 'asistencia')) return res.status(403).json({ error: 'No tienes acceso a esta vista de asistencia.' });
+    const overview = buildOwnerAttendanceDay(snapshot.state, String(req.query.date ?? ''));
+    res.setHeader('Cache-Control', 'private, no-store');
+    res.json(overview);
+  } catch (error) { if (error.statusCode) return res.status(error.statusCode).json({ error: error.message }); next(error); }
 });
 
 router.get('/__copetin_db/attendance', async (req, res, next) => {

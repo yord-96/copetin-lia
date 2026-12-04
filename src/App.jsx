@@ -10,6 +10,7 @@ import WorkspaceHeader from './components/layout/WorkspaceHeader';
 import ImageModal from './components/common/ImageModal';
 import GlobalUpdateNotice from './components/common/GlobalUpdateNotice';
 import RefreshBoundary from './components/common/RefreshBoundary';
+import { isOwnerTabletUser } from './utils/ownerTablet.js';
 import SystemResetPanel from './components/common/SystemResetPanel';
 import LoginScreen from './components/auth/LoginScreen';
 import PublicCatalogPage from './components/public/PublicCatalogPage';
@@ -39,6 +40,7 @@ const loadUsersSection = () => import('./components/sections/UsersSection');
 const loadServiceOrdersSection = () => import('./components/sections/ServiceOrdersSection');
 const loadAvailabilitySection = () => import('./components/sections/AvailabilitySection');
 const loadAttendanceSection = () => import('./components/sections/AttendanceSection');
+const OwnerTabletWorkspace = lazy(() => import('./components/owner/OwnerTabletWorkspace'));
 const loadInventoryDashboardSection = () => import('./components/sections/InventoryDashboardSection');
 const loadSuppliersSection = () => import('./components/sections/SuppliersSection');
 const loadPersonnelSection = () => import('./components/sections/PersonnelSection');
@@ -969,6 +971,16 @@ function AdminApp() {
         />
       </Suspense>
     );
+  }
+
+  if (isOwnerTabletUser(controller.currentUser) && selectedCompany === 'copetin') {
+    return <Suspense fallback={<p className="status">Preparando tu espacio…</p>}>
+      <OwnerTabletWorkspace key={controller.currentUser.id} currentUser={controller.currentUser} onNavigate={handleSidebarTabChange} onLogout={controller.handleLogout} isNavigating={isNavigating}>
+        <Suspense fallback={<DuckLoadingView />}>{renderWorkspaceContent()}</Suspense>
+      </OwnerTabletWorkspace>
+      <ImageModal imagePreview={controller.imagePreview} onClose={() => controller.setImagePreview(null)} />
+      <GlobalUpdateNotice notice={controller.updateNotice} />
+    </Suspense>;
   }
 
   return (

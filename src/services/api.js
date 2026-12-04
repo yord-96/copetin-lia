@@ -4833,6 +4833,11 @@ export const api = {
     printHistoryReport: (payload) => callBridge('cash', 'printHistoryReport', false, payload),
   },
   attendance: {
+    ownerDay: async ({ actorId, date, signal }) => {
+      const response = await fetch(getServerStateUrl('/attendance/owner-day?' + new URLSearchParams({ actorId, date })), { cache: 'no-store', signal, headers: getInternalHeaders() });
+      if (!response.ok) throw await createServerStateError(response, 'No se pudo cargar la asistencia del día.');
+      return response.json();
+    },
     basicReport: async ({ actorId, dateFrom, dateTo, type = 'all', query = '', signal }) => {
       const response = await fetch(getServerStateUrl('/attendance/basic-report'), { method: 'POST', cache: 'no-store', signal,
         headers: getInternalHeaders({ 'Content-Type': 'application/json' }), body: JSON.stringify({ actorId, dateFrom, dateTo, type, query }) });

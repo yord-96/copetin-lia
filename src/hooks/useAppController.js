@@ -1,4 +1,5 @@
 import { createAttendanceRecordLoader } from '../utils/attendanceRecordLoader';
+import { isOwnerTabletUser } from '../utils/ownerTablet.js';
 import { applyDamageRepairToOverview } from '../utils/damageRepairOverview';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { api } from '../services/api';
@@ -19,7 +20,8 @@ const normalizePresenceList = (value) => {
 
 
 const getPreferredStartupTab = (user) => (
-  user && canAccessTab(user, 'alquiler') ? 'alquiler' : getDefaultTabForUser(user)
+  isOwnerTabletUser(user) && canAccessTab(user, 'asistencia') ? 'asistencia'
+    : user && canAccessTab(user, 'alquiler') ? 'alquiler' : getDefaultTabForUser(user)
 );
 
 const shouldWaitForCompanyChoice = (user) => {
