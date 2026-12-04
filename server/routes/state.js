@@ -8243,6 +8243,7 @@ const summarizeAvailabilityLine = (line = {}) => {
 const summarizeAvailabilityItem = (item = {}) => ({
   id: item.id ?? '',
   name: item.name ?? item.itemName ?? 'Producto',
+  rentalPriceBs: Number(item.rentalPriceBs ?? item.unitPriceBs ?? 0),
   sku: item.sku ?? '',
   category: item.category ?? '',
   brand: item.brand ?? '',
