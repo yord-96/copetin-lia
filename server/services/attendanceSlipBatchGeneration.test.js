@@ -14,3 +14,10 @@ test('same-name workers require individual identities and cannot share a legacy 
  const records=[{id:'legacy',personName:'ANA',...period,createdAt:'2026-12-01'}];const options={state:{users:[{id:'1',fullName:'ANA'},{id:'2',fullName:'ANA'}]},period,actor:{fullName:'ARACELY'},archive:{list:async()=>records,save:async(_b,meta)=>{const id=meta.personKey;records.push({id,...meta});return id;}},render:async()=>({buffer:Buffer.from('test')})};
  const result=await prepareAllAttendanceSlips(options);assert.equal(result.generated,2);assert.deepEqual(result.rows.map(r=>r.personKey),['id:1','id:2']);assert.equal((await prepareAllAttendanceSlips(options)).generated,0);
 });
+
+test('batch payroll neither reuses nor generates slips for suspended workers with historical attendance',async()=>{
+ const suspendedState={users:[{id:'on',fullName:'Activo'},{id:'off',fullName:'Suspendido',status:'suspended'}],attendanceRecords:[{id:'old',userId:'off',userName:'Suspendido',type:'entrada',capturedAt:'2026-11-10T12:00:00Z'}]};
+ const saved=[{id:'archived-off',personKey:'id:off',personName:'Suspendido',...period,createdAt:'2026-12-01'}];
+ const result=await prepareAllAttendanceSlips({state:suspendedState,period,actor:{fullName:'ARACELY SIERRA'},archive:{list:async()=>saved,save:async(_buffer,metadata)=>{assert.equal(metadata.personKey,'id:on');return 'new-on';}},render:async()=>({buffer:Buffer.from('test')})});
+ assert.equal(result.generated,1);assert.deepEqual(result.rows.map(row=>row.personKey),['id:on']);assert.equal(saved.length,1);
+});

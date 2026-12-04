@@ -1,7 +1,8 @@
+import { createAttendanceVisibility, isAttendanceUserSuspended } from './attendanceVisibility.js';
 import { getAttendancePersonKey, getAttendanceRecordMs, formatAttendanceTime, buildAttendanceReportAnalysis } from './attendanceAnalysis.js';
 import { validateSlipPrintPeriod } from './attendanceSlipBatch.js';
 
-const active = user => user && !user.deletedAt && !['inactive', 'inactivo', 'disabled', 'eliminado'].includes(String(user.status ?? '').trim().toLowerCase());
+const active = user => user && !isAttendanceUserSuspended(user) && !user.deletedAt && !['inactive', 'inactivo', 'disabled', 'eliminado'].includes(String(user.status ?? '').trim().toLowerCase());
 export const isOwnerTabletUser = user => Boolean(user?.id && active(user) && String(user.username ?? '').trim().toLowerCase() === 'lia');
 export const formatOwnerDayLabel = date => new Intl.DateTimeFormat('es-BO', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric', timeZone: 'America/La_Paz' }).format(new Date(`${date}T12:00:00Z`));
 export const getOwnerProfilePhoto = user => {
@@ -11,12 +12,13 @@ export const getOwnerProfilePhoto = user => {
 
 export function buildOwnerAttendanceDay(state, date) {
   validateSlipPrintPeriod({ dateFrom: date, dateTo: date });
+  const visible = createAttendanceVisibility(state.users);
   const people = new Map();
   for (const user of state.users ?? []) {
     if (active(user)) people.set(`id:${user.id}`, { key: `id:${user.id}`, name: user.fullName || user.username || 'Sin nombre', photoUrl: getOwnerProfilePhoto(user), marks: [] });
   }
   const start = Date.parse(`${date}T04:00:00Z`);
-  const records = (state.attendanceRecords ?? []).filter(record => !record.deletedAt && ['entrada', 'salida'].includes(record.type)
+  const records = (state.attendanceRecords ?? []).filter(record => !record.deletedAt && visible(record) && ['entrada', 'salida'].includes(record.type)
     && getAttendanceRecordMs(record) >= start && getAttendanceRecordMs(record) < start + 86400000)
     .sort((a, b) => getAttendanceRecordMs(a) - getAttendanceRecordMs(b));
   for (const record of records) {
@@ -27,7 +29,7 @@ export function buildOwnerAttendanceDay(state, date) {
   }
   // Reuse the existing attendance calculation, including cross-midnight context.
   // This read-only view never changes marks, user privileges or stored hours.
-  const context = (state.attendanceRecords ?? []).filter(record => !record.deletedAt && getAttendanceRecordMs(record) >= start - 2 * 86400000 && getAttendanceRecordMs(record) < start + 3 * 86400000);
+  const context = (state.attendanceRecords ?? []).filter(record => !record.deletedAt && visible(record) && getAttendanceRecordMs(record) >= start - 2 * 86400000 && getAttendanceRecordMs(record) < start + 3 * 86400000);
   const analysis = buildAttendanceReportAnalysis({ records, calculationRecords: context, filters: { dateFrom: date, dateTo: date }, maxIntervalHours: 18 });
   for (const person of people.values()) {
     const intervals = analysis.intervals.filter(interval => interval.personKey === person.key);

@@ -1,3 +1,4 @@
+import { createAttendanceVisibility } from '../utils/attendanceVisibility.js';
 import { getCashMovementRegistrant, getCashMovementBeneficiary } from '../utils/cashMovementParties.js';
 import { compareCashLedgerOrder } from '../utils/cashLedgerOrder.js';
 import { isGuaranteeDamageApplication } from '../utils/dailyGuaranteeApplications.js';
@@ -19838,8 +19839,9 @@ const createWebBridge = () => ({
   attendance: {
     manageRecord: async payload => { let record; transaction(state => { record = deepClone(manageAttendance(state, payload)); return state; }); return record; },
     listRecords: async () => {
-      const { attendanceRecords } = readQueryState();
-      return attendanceRecords.filter(record => !record.deletedAt).sort((a, b) => new Date(b.capturedAt) - new Date(a.capturedAt));
+      const { attendanceRecords, users } = readQueryState();
+      const visible = createAttendanceVisibility(users);
+      return attendanceRecords.filter(record => !record.deletedAt && visible(record)).sort((a, b) => new Date(b.capturedAt) - new Date(a.capturedAt));
     },
     createRecord: async (payload) => {
       const type = String(payload?.type ?? '').trim();

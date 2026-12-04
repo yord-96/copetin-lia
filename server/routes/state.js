@@ -1,3 +1,4 @@
+import { createAttendanceVisibility } from '../../src/utils/attendanceVisibility.js';
 import { resolveCashReceipt } from '../storage/cashReceiptStore.js';
 import { matchesPettyExpenseCategory, matchesPettyMovementQuery } from '../../src/utils/pettyExpenseCategories.js';
 import { getCashMovementBeneficiary, getCashMovementRegistrant, getCashMovementRegistrantId } from '../../src/utils/cashMovementParties.js';
@@ -4330,15 +4331,16 @@ router.use('/__copetin_db/attendance/slips', async (req, res, next) => {
     const snapshot = await getAttendanceStateSnapshot();
     const actor = (snapshot.state?.users ?? []).find(user => String(user.id) === String(req.query.actorId));
     if (!canManageAttendance(actor)) return res.status(403).json({ error: 'No tienes permiso para administrar boletas.' });
+    res.locals.attendanceVisible = createAttendanceVisibility(snapshot.state?.users);
     res.setHeader('Cache-Control', 'private, no-store');
     next();
   } catch (error) { next(error); }
 });
 router.get('/__copetin_db/attendance/slips', async (_req, res, next) => {
-  try { res.json(await listAttendanceSlips()); } catch (error) { next(error); }
+  try { res.json((await listAttendanceSlips()).filter(res.locals.attendanceVisible)); } catch (error) { next(error); }
 });
 router.get('/__copetin_db/attendance/slips/:id', async (req, res, next) => {
-  try { const row = await readAttendanceSlip(req.params.id); res.type('pdf').send(Buffer.from(row.pdf, 'base64')); }
+  try { const row = await readAttendanceSlip(req.params.id); if (!res.locals.attendanceVisible(row)) return res.status(404).json({ error: 'Boleta no disponible para un usuario suspendido.' }); res.type('pdf').send(Buffer.from(row.pdf, 'base64')); }
   catch (error) { if (error.code === 'ENOENT' || error.statusCode === 404) return res.status(404).json({ error: 'Boleta no encontrada.' }); next(error); }
 });
 router.delete('/__copetin_db/attendance/slips/:id', async (req, res, next) => {
@@ -4402,9 +4404,10 @@ router.get('/__copetin_db/attendance', async (req, res, next) => {
     const timezoneOffsetMinutes = Number(req.query?.timezoneOffsetMinutes ?? 0) || 0;
     const limit = Math.min(1000, Math.max(20, Number.parseInt(req.query?.limit, 10) || 300));
 
+    const visible = createAttendanceVisibility(snapshot.state?.users);
     const rows = (Array.isArray(snapshot?.state?.attendanceRecords) ? snapshot.state.attendanceRecords : [])
       .filter((record) => {
-        if (record.deletedAt) return false;
+        if (record.deletedAt || !visible(record)) return false;
         if (req.query?.userId && String(record.userId) !== String(req.query.userId)) return false;
         const dateKey = getAttendanceClientDateKey(record?.capturedAt ?? record?.createdAt, timezoneOffsetMinutes);
         if (dateFrom && dateKey < dateFrom) return false;

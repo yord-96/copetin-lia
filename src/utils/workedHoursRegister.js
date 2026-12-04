@@ -1,4 +1,5 @@
-﻿import { buildAttendanceReportAnalysis, getAttendanceDateKey, shiftAttendanceDateKey, formatAttendanceSpan } from './attendanceAnalysis.js';
+import { createAttendanceVisibility, isAttendanceUserSuspended } from './attendanceVisibility.js';
+import { buildAttendanceReportAnalysis, getAttendanceDateKey, shiftAttendanceDateKey, formatAttendanceSpan } from './attendanceAnalysis.js';
 import { getAttendancePaymentCash } from './attendancePaymentCash.js';
 const escape = value => String(value ?? '').replace(/[&<>"']/g, char => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[char]);
 const dateLabel = value => value.split('-').reverse().join('/');
@@ -7,12 +8,13 @@ export function buildWorkedHoursRegister(state, { dateFrom, dateTo, maxIntervalH
  const valid = value => /^\d{4}-\d{2}-\d{2}$/.test(value || '') && Number.isFinite(new Date(value+'T12:00:00Z').getTime()) && new Date(value+'T12:00:00Z').toISOString().slice(0,10) === value;
  if (!valid(dateFrom) || !valid(dateTo) || dateFrom > dateTo) throw Object.assign(new Error('Selecciona un periodo valido para el registro de horas.'),{statusCode:400});
  if (![12,16,18,24].includes(Number(maxIntervalHours))) throw Object.assign(new Error('Limite de horas no valido.'),{statusCode:400});
+ const visible = createAttendanceVisibility(state.users);
  const from = shiftAttendanceDateKey(dateFrom,-2), to = shiftAttendanceDateKey(dateTo,2);
- const records = (state.attendanceRecords ?? []).filter(row => !row.deletedAt && (()=>{const date=getAttendanceDateKey(row.capturedAt ?? row.createdAt);return date>=from && date<=to;})());
+ const records = (state.attendanceRecords ?? []).filter(row => !row.deletedAt && visible(row) && (()=>{const date=getAttendanceDateKey(row.capturedAt ?? row.createdAt);return date>=from && date<=to;})());
  const analysis = buildAttendanceReportAnalysis({ records, calculationRecords:records,filters:{dateFrom,dateTo},maxIntervalHours:Number(maxIntervalHours),now });
  const people = new Map();
  for (const user of state.users ?? []) {
-   if (user.deletedAt || ['inactive','inactivo','disabled','eliminado'].includes(String(user.status??'').toLowerCase()) || user.permissions?.attendanceEnabled===false) continue;
+   if (isAttendanceUserSuspended(user) || user.deletedAt || ['inactive','inactivo','disabled','eliminado'].includes(String(user.status??'').toLowerCase()) || user.permissions?.attendanceEnabled===false) continue;
    people.set('id:'+user.id,{id:'id:'+user.id,name:user.fullName||user.username||'',days:0,minutes:0,calculated:false});
  }
  for (const day of analysis.journeys) {

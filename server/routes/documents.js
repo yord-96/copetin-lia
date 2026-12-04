@@ -1,3 +1,4 @@
+import { createAttendanceVisibility } from '../../src/utils/attendanceVisibility.js';
 import { prepareAllAttendanceSlips, renderAttendanceSlipBatch } from '../services/attendanceSlipBatchGeneration.js';
 import { buildAttendanceSlipsPrint } from '../services/attendanceSlipPrint.js';
 import { buildAttendanceBasicReport, buildAttendanceBasicReportHtml } from '../../src/utils/attendanceBasicReport.js';
@@ -834,7 +835,7 @@ router.post('/__copetin_db/attendance/basic-report', requireInternalKey, async (
     const snapshot = await getAttendanceStateSnapshot();
     const actor = (snapshot.state?.users ?? []).find(row => String(row.id) === String(req.body?.actorId));
     if (!canManageAttendance(actor)) return res.status(403).json({ error: 'No tienes permiso para imprimir el reporte básico de asistencia.' });
-    const report = buildAttendanceBasicReport(snapshot.state?.attendanceRecords, {
+    const report = buildAttendanceBasicReport((snapshot.state?.attendanceRecords ?? []).filter(createAttendanceVisibility(snapshot.state?.users)), {
       dateFrom: req.body?.dateFrom, dateTo: req.body?.dateTo, type: req.body?.type ?? 'all', query: String(req.body?.query ?? '').trim(),
     });
     const result = await renderHtmlDocumentToPdf({ html: buildAttendanceBasicReportHtml(report), fileName: `Asistencia-basica-${report.dateFrom}_${report.dateTo}.pdf` });
@@ -863,6 +864,7 @@ router.post('/__copetin_db/documents/render-pdf', requireInternalKey, async (req
       const snapshot = await getStateSnapshot();
       slipActor = (snapshot.state?.users ?? []).find(user => String(user.id) === String(req.body.actorId));
       if (!canManageAttendance(slipActor)) return res.status(403).json({ error: 'No tienes permiso para generar boletas.' });
+      if (!createAttendanceVisibility(snapshot.state?.users)(req.body.slip)) return res.status(409).json({ error: 'No se pueden generar boletas para un usuario suspendido.' });
     }
     const html = String(req.body?.html ?? '');
     if (!html.trim()) {
