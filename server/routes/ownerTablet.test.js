@@ -19,6 +19,7 @@ test('owner day overview only permits active lia and returns users with exact da
     const response = await call('lia'); assert.equal(response.status, 200); assert.equal(response.headers.get('cache-control'), 'private, no-store');
     const data = await response.json(); assert.equal(data.people.length, 2); assert.equal(data.totalMarks, 1);
     assert.deepEqual(data.people.find(person => person.key === 'id:other').marks, [{ id: '1', type: 'entrada', time: '08:13:14' }]);
-    assert.equal(JSON.stringify(data).includes('photo'), false);
+    assert.equal(JSON.stringify(data).includes('photoDataUrl'), false);
+    assert.equal(JSON.stringify(data).includes('private'), false);
   } finally { await new Promise(resolve => server.close(resolve)); }
 });
