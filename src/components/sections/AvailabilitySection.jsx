@@ -26,6 +26,8 @@ import { api } from '../../services/api';
 import { buildAvailabilityReport } from '../../utils/availabilityReport.js';
 import { buildDailyContractStockHtml } from '../../utils/dailyContractStockReport.js';
 
+const unitPriceFormat = new Intl.NumberFormat('es-BO', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
 const normalizeText = (value) =>
   String(value ?? '')
     .normalize('NFD')
@@ -627,6 +629,7 @@ function AvailabilitySection({
                     <th>Stock</th>
                     <th>Alquilado</th>
                     <th>Disponible</th>
+                    <th>Precio unitario</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -724,6 +727,9 @@ function AvailabilitySection({
                       <div className="availability-result-available">
                         <strong>{row.projectedAvailable}</strong>
                       </div>
+                    </td>
+                    <td data-label="Precio unitario" className="availability-unit-price">
+                      <strong>Bs {unitPriceFormat.format(Number(row.item.rentalPriceBs) || 0)}</strong>
                     </td>
                   </tr>
                 );
