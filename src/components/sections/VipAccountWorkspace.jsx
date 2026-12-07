@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { api } from '../../services/api';
 import { canManageAccounting } from '../../utils/permissions.js';
-import { buildVipAccountTable } from '../../utils/vipAccountTable.js';
+import { buildVipAccountTable, isVipContractInCurrentPeriod } from '../../utils/vipAccountTable.js';
 import { buildVipContractsReport } from '../../utils/vipContractsReport.js';
 
 const bs = value => `Bs ${Number(value || 0).toLocaleString('es-BO', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
@@ -48,7 +48,7 @@ export default function VipAccountWorkspace({ clientId, enabled, currentUser }) 
   }, [clientId, enabled, refresh]);
   useEffect(() => () => { if (pdf) URL.revokeObjectURL(pdf); }, [pdf]);
   const rows = useMemo(() => (data?.rows || []).filter(row =>
-    (!data.client.cutover || period === 'all' || (period === 'history' ? String(row.eventDate || '').slice(0, 10) <= data.client.cutover.cutoffDate : String(row.eventDate || '').slice(0, 10) > data.client.cutover.cutoffDate))
+    (period === 'all' || (period === 'history' ? !isVipContractInCurrentPeriod(row, data) : isVipContractInCurrentPeriod(row, data)))
     && (status === 'all' || (status === 'pending' ? row.totalPendingBs > .009 : row.totalPendingBs <= .009))
     && (!dateFrom || String(row.eventDate || '').slice(0, 10) >= dateFrom)
     && (!dateTo || String(row.eventDate || '').slice(0, 10) <= dateTo)
@@ -57,7 +57,7 @@ export default function VipAccountWorkspace({ clientId, enabled, currentUser }) 
     if (!data) return [];
     const ids = new Set(rows.map(row => row.id));
     return buildVipAccountTable(data).filter(entry => !entry.contract || ids.has(entry.contract.id))
-      .map(entry => ({ ...entry, historical: Boolean(data.client.cutover && entry.contract && String(entry.contract.eventDate || '').slice(0, 10) <= data.client.cutover.cutoffDate) }));
+      .map(entry => ({ ...entry, historical: Boolean(entry.contract && !isVipContractInCurrentPeriod(entry.contract, data)) }));
   }, [data, rows]);
   const close = () => { if (!busy) { setModal(null); setActionError(''); setPreview(null); } };
   const open = (type, row = null, movementAction = '') => {
@@ -131,7 +131,7 @@ export default function VipAccountWorkspace({ clientId, enabled, currentUser }) 
       <div className="vip-account-stats"><article><small>Saldo actual VIP</small><strong>{bs(data.client.balanceBs)}</strong></article><article><small>Por cobrar · {rows.filter(row => row.totalPendingBs > .009).length} contratos</small><strong>{bs(rows.reduce((sum, row) => sum + Number(row.totalPendingBs || 0), 0))}</strong></article><article><small>Cobrados</small><strong>{rows.filter(row => row.totalPendingBs <= .009).length} contratos</strong></article><article><small>Todos los contratos</small><strong>{data.summary.contracts}</strong></article></div>
       <section className="vip-ledger-manager"><div className="vip-account-toolbar"><div><h3>Cuenta unificada: contratos, anticipos y saldo</h3><p>Total añadido: {bs(data.summary.addedBs)} · Total descontado: {bs(data.summary.deductedBs)} · Saldo actual: <strong>{bs(data.client.balanceBs)}</strong></p><p>Habilitado para usar hoy: <strong>{bs(data.client.availableBs)}</strong>{data.client.usageFrom ? ` · Uso desde ${date(data.client.usageFrom)}` : ''}. Cada pago de contrato se aplica manualmente.</p></div>{canManage ? <div className="vip-action-group"><button type="button" className="primary-button" onClick={() => open('movement')}>Añadir saldo / anticipo histórico</button><button type="button" className="ghost-button" onClick={() => open('usage-date')}>Fecha de uso del saldo</button></div> : null}</div>
 </section>
-      {data.client.cutover ? <div className="vip-cutover-banner"><strong>Saldo de apertura al {date(data.client.cutover.cutoffDate)}: {bs(data.client.cutover.openingBs)}</strong><p>Control desde {date(data.client.cutover.controlFrom)}. El periodo anterior queda para revisión y no vuelve a descontarse del saldo inicial. Respaldo: {data.client.cutover.reference}</p><div className="vip-action-group">{[['current', 'Periodo actual'], ['history', 'Contratos anteriores por revisar'], ['all', 'Todos los contratos']].map(([value, label]) => <button type="button" key={value} className="ghost-button" aria-pressed={period === value} onClick={() => { setPeriod(value); setLimit(100); }}>{label}</button>)}</div></div> : canManage ? <p><button type="button" className="primary-button" onClick={() => open('cutover')}>Corte histórico y saldo inicial</button><small className="vip-range-note"> Archiva en un solo paso los movimientos anteriores y comienza desde el saldo conciliado.</small></p> : null}
+      {data.client.cutover ? <div className="vip-cutover-banner"><strong>Saldo de apertura al {date(data.client.cutover.cutoffDate)}: {bs(data.client.cutover.openingBs)}</strong><p>Control desde {date(data.client.cutover.controlFrom)}. Los movimientos anteriores quedan para revisión. Las aplicaciones posteriores al corte sí descuentan el fondo, aunque el evento sea anterior. Respaldo: {data.client.cutover.reference}</p><div className="vip-action-group">{[['current', 'Periodo actual'], ['history', 'Contratos anteriores por revisar'], ['all', 'Todos los contratos']].map(([value, label]) => <button type="button" key={value} className="ghost-button" aria-pressed={period === value} onClick={() => { setPeriod(value); setLimit(100); }}>{label}</button>)}</div></div> : canManage ? <p><button type="button" className="primary-button" onClick={() => open('cutover')}>Corte histórico y saldo inicial</button><small className="vip-range-note"> Archiva en un solo paso los movimientos anteriores y comienza desde el saldo conciliado.</small></p> : null}
       {data.mergeCandidates.length ? <p className="vip-warning">Hay fichas con el mismo teléfono o nombre: {data.mergeCandidates.map(row => row.name).join(' · ')}. Sus contratos se incorporan al unificarlas.</p> : null}
       {data.orphanedMovements?.length ? <p className="vip-warning">Hay {data.orphanedMovements.length} consumos VIP cuyo pago ya no tiene respaldo activo en el contrato. {canManage ? <button type="button" className="ghost-button" onClick={() => open('repair-orphans')}>Sincronizar pagos eliminados</button> : null}</p> : null}
       {Math.abs(data.summary.balanceDifferenceBs) > .009 ? <p className="vip-warning">El saldo guardado difiere en {bs(data.summary.balanceDifferenceBs)} de la suma del historial. Revisa los movimientos antes de conciliar.</p> : null}
