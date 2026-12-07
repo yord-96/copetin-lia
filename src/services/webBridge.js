@@ -8839,6 +8839,7 @@ export const buildContractDocumentHtml = ({
           dayKey: bookDay?.id || (hasDurationPricing ? `duration-${bookDayIndex}` : ''), dayLabel: bookDay?.label || (hasDurationPricing ? `Dia ${bookDayIndex + 1}` : ''), dayDate: bookDay?.date || '',
           quantity: displayQuantity, unitPriceBs, totalBs: lineTotalBs,
           comboKey: line.comboLineKey || '',
+          delivered: Boolean(movement?.delivered),
           returned: Boolean(movement?.returned && movement.returnedQty >= movement.quantity),
           issues: returnIssueSummary ? [{ text: returnIssueSummary.text.split(' · ')[0], chargeBs: returnIssueSummary.chargeBs }] : [],
         });
@@ -8902,7 +8903,7 @@ export const buildContractDocumentHtml = ({
   const renderContractServiceRow = (service) => {
       contractRowNumber += 1;
       const serviceDay = hasDailySchedulePricing ? scheduleDaysForDocument[resolveScheduleDayIndexForDocumentLine(service)] : null;
-      bookReportRows.push({ dayKey: serviceDay?.id || (hasDailySchedulePricing ? 'general-services' : ''), dayLabel: serviceDay?.label || (hasDailySchedulePricing ? 'Servicios generales' : ''), dayDate: serviceDay?.date || '', name: `SERVICIO: ${service.name}`, quantity: service.quantity, unitPriceBs: service.unitPriceBs, totalBs: service.lineTotalBs, issues: [], returned: false });
+      bookReportRows.push({ dayKey: serviceDay?.id || (hasDailySchedulePricing ? 'general-services' : ''), dayLabel: serviceDay?.label || (hasDailySchedulePricing ? 'Servicios generales' : ''), dayDate: serviceDay?.date || '', name: `SERVICIO: ${service.name}`, isService: true, quantity: service.quantity, unitPriceBs: service.unitPriceBs, totalBs: service.lineTotalBs, issues: [], returned: false });
       return `
         <tr>
           <td class="rc-row-index">${contractRowNumber}</td>
@@ -9027,6 +9028,10 @@ export const buildContractDocumentHtml = ({
       code: mainCode, customer: documentCustomerName, documentLabel: isQuoteDocument ? 'COTIZACION' : 'CONTRATO',
       eventDate: formatDocumentDate(contract?.eventDate ?? rental?.eventDate),
       address: eventAddress, guaranteeBs,
+      orderCode: rental?.orderCode || contract?.orderCode || '',
+      guaranteeReceived: Boolean(isGuaranteeValidated || (Number(guaranteeBs) > 0 && pendingGuaranteeBs <= 0.009)),
+      servicePaidBs: effectiveDocumentPaidBs + Math.max(0, Number(prepaidAppliedBs || 0)),
+      servicePendingBs: Math.max(0, printedTotalBs - effectiveDocumentPaidBs - Math.max(0, Number(prepaidAppliedBs || 0))),
       rows: bookReportRows, subtotalBs: documentItemsSubtotalBs + servicesSubtotalBs,
       itemDiscountsBs,
       discountBs, discountPercent: contract?.totals?.discountPercent ?? rental?.totals?.discountPercent,

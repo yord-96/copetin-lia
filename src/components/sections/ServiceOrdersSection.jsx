@@ -1871,7 +1871,6 @@ function ServiceOrdersSection({
   onCreateContractFromOrder,
   onCreateAndApproveContract,
   onApproveContract,
-  onGenerateOrderDocuments,
   onCreateSupplier,
   onCreateSupplierQuote: _onCreateSupplierQuote,
   onPrintCashMovementReceipt,
@@ -8913,7 +8912,7 @@ th:nth-child(1),td:nth-child(1){width:3%}th:nth-child(2),td:nth-child(2){width:8
     }
 
     const response = await fetch(
-      getDocumentApiUrl(`/__copetin_db/contracts/${encodeURIComponent(requestedId)}/pdf?paper=${encodeURIComponent(paperSize)}${layout === 'book' ? '&layout=book' : ''}`),
+      getDocumentApiUrl(`/__copetin_db/contracts/${encodeURIComponent(requestedId)}/pdf?paper=${encodeURIComponent(paperSize)}${['book', 'thermal'].includes(layout) ? '&layout=' + layout : ''}`),
       {
         method: 'GET',
         cache: 'no-store',
@@ -10904,9 +10903,9 @@ th:nth-child(1),td:nth-child(1){width:3%}th:nth-child(2),td:nth-child(2){width:8
   };
 
   const handlePrintOrderDocument = async (kind, orderRow, requestedPaperSize = 'oficio') => {
-    const isContractPdf = kind === 'contract' || kind === 'book';
+    const isContractPdf = kind === 'contract' || kind === 'book' || kind === 'thermal';
     const paperSize = kind === 'book' || requestedPaperSize === 'carta' ? 'carta' : 'oficio';
-    const documentLabel = kind === 'book' ? 'reporte para libro' : kind === 'contract'
+    const documentLabel = kind === 'thermal' ? 'ticket de recepción TM-T20II' : kind === 'book' ? 'reporte para libro' : kind === 'contract'
       ? 'contrato'
       : kind === 'inventory'
         ? 'orden de inventario'
@@ -10916,7 +10915,7 @@ th:nth-child(1),td:nth-child(1){width:3%}th:nth-child(2),td:nth-child(2){width:8
     const baseDocumentCode = isContractPdf
       ? orderRow.contractCode ?? orderRow.orderCode ?? orderRow.id
       : orderRow.orderCode ?? orderRow.id;
-    const loadingTitle = `${kind === 'book' ? 'Reporte para libro' : kind === 'contract'
+    const loadingTitle = `${kind === 'thermal' ? 'Recepción TM-T20II · 80 mm' : kind === 'book' ? 'Reporte para libro' : kind === 'contract'
       ? 'Contrato'
       : kind === 'inventory'
         ? 'Orden de inventario'
@@ -11067,7 +11066,7 @@ th:nth-child(1),td:nth-child(1){width:3%}th:nth-child(2),td:nth-child(2){width:8
         cacheKey,
       });
 
-      setActionFeedback(`Documento ${kind === 'book' ? 'para libro' : kind === 'contract' ? 'de contrato' : kind === 'inventory' ? 'de inventario' : kind === 'route' ? 'de ruta' : 'interno de proveedor'} cargado para contrato ${getOrderContractLabel(orderRow)}.`);
+      setActionFeedback(`Documento ${kind === 'thermal' ? 'térmico TM-T20II' : kind === 'book' ? 'para libro' : kind === 'contract' ? 'de contrato' : kind === 'inventory' ? 'de inventario' : kind === 'route' ? 'de ruta' : 'interno de proveedor'} cargado para contrato ${getOrderContractLabel(orderRow)}.`);
     } catch (requestError) {
       setDocumentPreview(null);
       setFormError(requestError.message || 'No se pudo abrir el documento seleccionado.');
@@ -11272,24 +11271,6 @@ th:nth-child(1),td:nth-child(1){width:3%}th:nth-child(2),td:nth-child(2){width:8
       setWhatsAppModal(null);
     } catch (requestError) {
       updateWhatsAppModal({ error: requestError.message || 'No se pudo abrir WhatsApp.' });
-    }
-  };
-
-  const handleGenerateDocuments = async (orderRow) => {
-    if (!beginSubmit()) return;
-    try {
-      await onGenerateOrderDocuments({
-        rentalId: orderRow.rentalId,
-        orderCode: orderRow.orderCode,
-        contractId: orderRow.contractId,
-        contractCode: orderRow.contractCode,
-      });
-      setActionFeedback(`Documentos generados para contrato ${getOrderContractLabel(orderRow)}.`);
-    } catch (requestError) {
-      setFormError(requestError.message || 'No se pudieron generar los documentos.');
-    } finally {
-      endSubmit();
-      setMenuState(null);
     }
   };
 
@@ -14999,9 +14980,7 @@ th:nth-child(1),td:nth-child(1){width:3%}th:nth-child(2),td:nth-child(2){width:8
                     <h4>Documentos actuales</h4>
                     <p>Contrato, reporte para libro e inventario disponibles para consultar o imprimir.</p>
                   </div>
-                  <button type="button" className="primary-button" onClick={() => handleGenerateDocuments(documentsOrder)}>
-                    Generar / actualizar
-                  </button>
+
                 </div>
 
                 <div className="orders-documents-main-grid">
@@ -15017,7 +14996,8 @@ th:nth-child(1),td:nth-child(1){width:3%}th:nth-child(2),td:nth-child(2){width:8
                       </div>
                       <div className="orders-document-card-foot" style={{flexWrap:'wrap'}}>
                         <span className="orders-document-meta">{doc.kind === 'book' ? 'Carta · Resumen actualizado' : doc.generatedAt ? formatDateTime(doc.generatedAt) : 'Sin generar'}</span>
-                        <span style={{display:'flex',gap:6,marginLeft:'auto'}}>
+                        <span style={{display:'flex',flexWrap:'wrap',justifyContent:'flex-end',gap:6,marginLeft:'auto'}}>
+                        {doc.kind === 'book' ? <button type="button" className="ghost-button orders-document-open-button" onClick={() => handlePrintOrderDocument('thermal', documentsOrder)}>Recepción TM-T20II</button> : null}
                         {doc.kind === 'book' ? <button type="button" className="ghost-button orders-document-open-button" title="Exportar reporte para libro a Excel" disabled={bookExporting} onClick={() => handleExportBookReport(documentsOrder)}>{bookExporting ? 'Exportando...' : 'Exportar'}</button> : null}
                         <button
                           type="button"
@@ -15325,7 +15305,7 @@ th:nth-child(1),td:nth-child(1){width:3%}th:nth-child(2),td:nth-child(2){width:8
             <header className="orders-modal-head">
               <div>
                 <h3>{documentPreview.title}</h3>
-                <p>{documentPreview.kind === 'orders-report' ? 'Vista previa del reporte de Órdenes según los filtros actuales.' : 'Vista previa del documento. Puedes revisarlo e imprimirlo desde aqui.'}</p>
+                <p>{documentPreview.kind === 'thermal' ? 'Ticket de 80 mm. Selecciona Epson TM-T20II, escala 100 %, sin encabezados ni pies del navegador.' : documentPreview.kind === 'orders-report' ? 'Vista previa del reporte de Órdenes según los filtros actuales.' : 'Vista previa del documento. Puedes revisarlo e imprimirlo desde aqui.'}</p>
               </div>
               <button type="button" className="orders-modal-close" onClick={closeDocumentPreview}>
                 x

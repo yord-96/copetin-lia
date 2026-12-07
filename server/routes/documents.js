@@ -1,3 +1,4 @@
+import { buildContractBookTicket } from '../../src/utils/contractBookTicket.js';
 import { createAttendanceVisibility } from '../../src/utils/attendanceVisibility.js';
 import { prepareAllAttendanceSlips, renderAttendanceSlipBatch } from '../services/attendanceSlipBatchGeneration.js';
 import { buildAttendanceSlipsPrint } from '../services/attendanceSlipPrint.js';
@@ -483,7 +484,8 @@ router.get(
     const startedAt = Date.now();
     try {
       const requestedId = String(req.params.id ?? '').trim();
-      const isBookReport = req.query?.layout === 'book';
+      const isThermal = req.query?.layout === 'thermal';
+      const isBookReport = req.query?.layout === 'book' || isThermal;
       const paperSize = isBookReport ? 'carta' : normalizeContractPaperSize(req.query?.paper);
       if (!requestedId) {
         res.status(400).json({ error: 'Debes indicar el contrato.' });
@@ -504,7 +506,7 @@ router.get(
         return;
       }
 
-      const rawHtml = buildContractDocumentHtml({
+      const reportContent = buildContractDocumentHtml({
         contract: context.contract,
         cashMovements: snapshot?.state?.cashMovements ?? [],
         rental: context.rental ?? {},
@@ -513,13 +515,15 @@ router.get(
         items: Array.isArray(snapshot?.state?.items) ? snapshot.state.items : [],
         paperSize,
         documentKind: isBookReport ? 'book' : 'contract',
+        ...(isThermal ? { bookOutput: 'data' } : {}),
       });
+      const rawHtml = isThermal ? buildContractBookTicket(reportContent) : reportContent;
       const html = await embedContractAssets(rawHtml);
 
       const result = await renderHtmlDocumentToPdf({
         html,
         baseUrl: `${req.protocol}://${req.get('host')}`,
-        fileName: `${isBookReport ? 'LIBRO-' : ''}${buildContractPdfFileName(context.contract, context.rental)}`,
+        fileName: `${isThermal ? 'TICKET-' : isBookReport ? 'LIBRO-' : ''}${buildContractPdfFileName(context.contract, context.rental)}`,
       });
 
       res.setHeader('Content-Type', 'application/pdf');
@@ -529,7 +533,7 @@ router.get(
       res.setHeader('X-Document-Cache', result.cacheHit ? 'HIT' : 'MISS');
       res.setHeader('X-Document-Key', result.cacheKey);
       res.setHeader('X-Document-Duration-Ms', String(Date.now() - startedAt));
-      res.setHeader('X-Contract-Paper-Size', paperSize);
+      res.setHeader('X-Contract-Paper-Size', isThermal ? '80mm' : paperSize);
       const previewToken = createDocumentAccessToken({
         kind: 'pdf-preview', identifier: `${result.cacheKey}/${result.fileName}`, ttlMs: 24 * 60 * 60 * 1000,
       });
