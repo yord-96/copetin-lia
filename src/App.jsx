@@ -360,6 +360,7 @@ function AdminApp() {
   const [isResetDialogOpen, setIsResetDialogOpen] = useState(false);
   const [sidebarSeenCounts, setSidebarSeenCounts] = useState(readSidebarSeenCounts);
   const [isMobileMoreOpen, setIsMobileMoreOpen] = useState(false);
+  const [isPortraitMenuOpen, setIsPortraitMenuOpen] = useState(false);
   const [developerCompanyChoice, setDeveloperCompanyChoice] = useState(readDeveloperCompanyChoice);
   const [pendingNavigationTab, setPendingNavigationTab] = useState('');
   const navigationRequestRef = useRef(0);
@@ -985,19 +986,20 @@ function AdminApp() {
 
   return (
     <div className={`app-frame app-runtime-${runtimeInfo.mode}`}>
-      <div className="app-layout">
-        <aside className="app-sidebar">
+      <div className={`app-layout ${isPortraitMenuOpen ? 'portrait-menu-open' : ''}`}>
+        <button type="button" className="portrait-menu-trigger" aria-label={isPortraitMenuOpen ? 'Cerrar menú principal' : 'Abrir menú principal'} aria-expanded={isPortraitMenuOpen} aria-controls="desktop-sidebar" onPointerEnter={event => { if (event.pointerType === 'mouse') setIsPortraitMenuOpen(true); }} onClick={() => setIsPortraitMenuOpen(value => !value)}>☰</button>
+        <aside id="desktop-sidebar" className="app-sidebar" onMouseLeave={() => setIsPortraitMenuOpen(false)} onKeyDown={event => { if (event.key === 'Escape') { setIsPortraitMenuOpen(false); document.querySelector('.portrait-menu-trigger')?.focus(); } }}>
           <TabsNav
             activeTab={navigationDisplayTab}
             isCatalogView={controller.isCatalogView}
-            onChange={handleSidebarTabChange}
+            onChange={tab => { setIsPortraitMenuOpen(false); handleSidebarTabChange(tab); }}
             notificationCounts={sidebarNotificationCounts}
             allowedTabs={allowedTabRoots}
             userPresence={controller.userPresence}
           />
         </aside>
 
-        <section className="app-main">
+        <section className="app-main" onPointerMove={event => { if (isPortraitMenuOpen && event.pointerType === 'mouse' && event.clientX > 245) setIsPortraitMenuOpen(false); }} onPointerDown={() => setIsPortraitMenuOpen(false)}>
           <TopBar
             onOpenResetDialog={openResetDialog}
             currentUser={controller.currentUser}

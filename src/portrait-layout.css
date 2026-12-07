@@ -69,3 +69,50 @@
   .availability-view .availability-kpi-icon { display: none; }
   .availability-view .availability-filter-heading { flex-wrap: wrap; }
 }
+
+/* Vertical desktop: the sidebar overlays content instead of consuming its width. */
+.portrait-menu-trigger { display: none; }
+@media (min-width: 769px) and (orientation: portrait) {
+  .app-frame .app-layout { display: grid !important; grid-template-columns: minmax(0, 1fr) !important; padding-left: 12px; }
+  .app-frame .app-sidebar { position: fixed !important; inset: 0 auto 0 0; z-index: 150; width: 245px; height: 100dvh; overflow-y: auto; transform: translateX(-100%); visibility: hidden; transition: transform 180ms ease, visibility 180ms; box-shadow: 8px 0 24px #0003; }
+  .app-frame .portrait-menu-open .app-sidebar { transform: translateX(0); visibility: visible; }
+  .portrait-menu-trigger { display: block; position: fixed; z-index: 151; left: 0; top: 45%; width: 22px; min-height: 64px; padding: 0; border: 1px solid var(--line); border-radius: 0 8px 8px 0; background: var(--surface, #192638); color: var(--ink, #fff); cursor: pointer; }
+  .portrait-menu-open .portrait-menu-trigger { left: 245px; width: 40px; }
+  .app-frame .app-main, .app-frame .app-content, .orders-view { min-width: 0; max-width: 100%; box-sizing: border-box; }
+  .app-frame .app-content { padding: 12px !important; }
+  .orders-view .orders-commercial-table-wrap { overflow-x: auto !important; max-width: 100%; }
+  .orders-view .orders-commercial-table-wrap:has(.orders-contracts-table) { overflow: visible !important; }
+  .orders-view .orders-contracts-table { display: block; width: 100% !important; min-width: 0 !important; table-layout: auto; }
+  .orders-view .orders-contracts-table colgroup { display: none; }
+  .orders-view .orders-contracts-table thead { display: block; margin-bottom: 12px; }
+  .orders-view .orders-contracts-table thead tr { display: flex; flex-wrap: wrap; gap: 8px; background: var(--surface, #192638); padding: 10px; border-radius: 10px; }
+  .orders-view .orders-contracts-table thead th { display: block; width: auto !important; min-width: 0 !important; padding: 6px !important; border: 0; border-radius: 6px; }
+  .orders-view .orders-contracts-table tbody { display: grid; gap: 14px; }
+  .orders-view .orders-contracts-table tbody tr { display: grid !important; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; padding: 14px; border: 1px solid var(--line); border-radius: 12px; }
+  .orders-view .orders-contracts-table tbody tr td { display: block !important; position: relative !important; width: auto !important; min-width: 0 !important; max-width: 100%; height: auto !important; padding: 0 !important; border: 0; white-space: normal !important; overflow-wrap: anywhere; }
+  .orders-view .orders-contracts-table tbody td::before { display: block; margin-bottom: 6px; font-size: 12px; font-weight: 600; color: var(--ink-500); }
+  .orders-view .orders-contracts-table td:nth-child(1)::before { content: 'Contrato'; }
+  .orders-view .orders-contracts-table td:nth-child(2)::before { content: 'Fecha del evento'; }
+  .orders-view .orders-contracts-table td:nth-child(3)::before { content: 'Cliente'; }
+  .orders-view .orders-contracts-table td:nth-child(4)::before { content: 'Responsable'; }
+  .orders-view .orders-contracts-table td:nth-child(5)::before { content: 'Servicio'; }
+  .orders-view .orders-contracts-table td:nth-child(6)::before { content: 'Daños y faltantes'; }
+  .orders-view .orders-contracts-table td:nth-child(7)::before { content: 'Nota'; }
+  .orders-view .orders-contracts-table td:nth-child(8)::before { content: 'Estado'; }
+  .orders-view .orders-contracts-table td:nth-child(9)::before { content: 'Garantía'; }
+  .orders-view .orders-contracts-table td:nth-child(10)::before { content: 'Debe'; }
+  .orders-view .orders-contracts-table td:nth-child(11)::before { content: 'Finalizado'; }
+  .orders-view .orders-contracts-table td:nth-child(12)::before { content: 'Acciones'; }
+  .orders-view .orders-contracts-table :is(.orders-row-actions,.orders-responsible-cell,.orders-column-heading) { flex-wrap: wrap; min-width: 0; }
+  .orders-view .orders-contracts-table td :is(strong,span,small,p) { white-space: normal !important; overflow-wrap: anywhere; }
+  .orders-view .orders-contracts-table .orders-row-actions { justify-content: flex-start; }
+  .orders-view .orders-contracts-table .orders-open-btn { min-height: 40px; }
+}
+@media (min-width: 769px) and (orientation: portrait) and (prefers-reduced-motion: reduce) { .app-frame .app-sidebar { transition: none; } }
+
+@media (min-width: 769px) and (orientation: portrait) {
+ .portrait-menu-trigger { top: 0; width: 12px; height: 100dvh; border-radius: 0; font-size: 0; }
+ .portrait-menu-trigger::after { content: '›'; position: absolute; top: 45%; left: 0; font-size: 22px; line-height: 64px; }
+ .portrait-menu-open .portrait-menu-trigger { top: 45%; height: 64px; font-size: 18px; border-radius: 0 8px 8px 0; }
+ .portrait-menu-open .portrait-menu-trigger::after { display: none; }
+}
