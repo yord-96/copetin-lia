@@ -1,4 +1,4 @@
-import { loadOrdersItemsReportEntries } from '../../utils/ordersItemsReportLoad.js';
+import { composeOrdersItemsReportEntry, loadOrdersItemsReportEntries } from '../../utils/ordersItemsReportLoad.js';
 import { buildOrdersItemsReport } from '../../utils/ordersItemsReport.js';
 import { updateDraftEventDate } from '../../utils/draftEventDate.js';
 import { getVipAvailableBalance } from '../../utils/vipPrepaidLedger.js';
@@ -3257,7 +3257,7 @@ function ServiceOrdersSection({
     try {
       const entries = await loadOrdersItemsReportEntries(selected, async contract => {
         const {fullContract, fullRental} = await loadFullContractEconomicsTarget(contract, 'orders-items-report');
-        return {contract: {...contract, ...fullContract, responsibleName: contract.responsibleName}, rental: fullRental};
+        return composeOrdersItemsReportEntry(contract, fullContract, fullRental);
       });
       setDocumentPreview(current => current?.kind === 'orders-items-report' ? {
         kind: 'orders-items-report', title: 'Reporte de ítems · E / DEV', mimeType: 'text/html',
@@ -9073,7 +9073,7 @@ th:nth-child(1),td:nth-child(1){width:3%}th:nth-child(2),td:nth-child(2){width:8
       ?? linkedOrder?.orderCode
       ?? '';
     const fullRental = rentalIdentifier
-      ? await api.rentals.getFull(rentalIdentifier)
+      ? await api.rentals.getFull(rentalIdentifier, reason)
       : null;
     return { fullContract, fullRental };
   };

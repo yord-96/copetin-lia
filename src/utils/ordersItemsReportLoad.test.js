@@ -17,3 +17,15 @@ test('a failed or incomplete detail request fails the report instead of printing
  await assert.rejects(loadOrdersItemsReportEntries([{id:'a'}],async()=>({contract:{_summaryOnly:true}})),/ítems completos/);
  await assert.rejects(loadOrdersItemsReportEntries([{id:'a'}],async()=>{throw Error('Sin conexión');}),/Sin conexión/);
 });
+
+test('full API records omit summary marker: composing list metadata must clear it',async()=>{
+ const {composeOrdersItemsReportEntry}=await import('./ordersItemsReportLoad.js');
+ const summary={id:'c',contractCode:'1750',_summaryOnly:true,responsibleName:'RESPONSABLE'};
+ const full={id:'c',items:[{itemId:'i',itemName:'SILLA',quantity:20}]};
+ const rental={id:'r',items:full.items,operational:{inventoryStatus:'salio'}};
+ const entries=await loadOrdersItemsReportEntries([summary],async row=>composeOrdersItemsReportEntry(row,full,rental));
+ assert.equal(entries[0].contract._summaryOnly,false);
+ assert.match(buildOrdersItemsReport({entries}),/>SILLA</);
+ assert.equal(summary._summaryOnly,true);
+ assert.throws(()=>composeOrdersItemsReportEntry(summary,{...full,_summaryOnly:true},rental));
+});

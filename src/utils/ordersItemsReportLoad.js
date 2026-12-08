@@ -1,4 +1,12 @@
-﻿// Bound detail requests so a weekly report does not flood the server.
+export function composeOrdersItemsReportEntry(summary, fullContract, fullRental) {
+  if (!fullContract || fullContract._summaryOnly || fullRental?._summaryOnly) {
+    throw new Error('No se recibieron los ítems completos del contrato ' + (summary.contractCode || summary.id));
+  }
+  // Full API records omit this marker. Never inherit it from the list summary.
+  return {contract: {...summary, ...fullContract, _summaryOnly: false, responsibleName: summary.responsibleName}, rental: fullRental};
+}
+
+// Bound detail requests so a weekly report does not flood the server.
 export async function loadOrdersItemsReportEntries(contracts, loadTarget) {
   const entries = new Array(contracts.length);
   let next = 0;
