@@ -9023,22 +9023,7 @@ export const buildContractDocumentHtml = ({
   const usesMultipageContract = realItemCount >= 15;
   const manualRowCount = realItemCount <= 8 ? 0 : realItemCount <= 13 ? 1 : 2;
   const rows = `${itemRows}${serviceRows}`;
-  if (documentKind === 'book' || documentKind === 'book_quote') {
-    const bookData = {
-      code: mainCode, customer: documentCustomerName, documentLabel: isQuoteDocument ? 'COTIZACION' : 'CONTRATO',
-      eventDate: formatDocumentDate(contract?.eventDate ?? rental?.eventDate),
-      address: eventAddress, guaranteeBs,
-      orderCode: rental?.orderCode || contract?.orderCode || '',
-      guaranteeReceived: Boolean(isGuaranteeValidated || (Number(guaranteeBs) > 0 && pendingGuaranteeBs <= 0.009)),
-      servicePaidBs: effectiveDocumentPaidBs + Math.max(0, Number(prepaidAppliedBs || 0)),
-      servicePendingBs: Math.max(0, printedTotalBs - effectiveDocumentPaidBs - Math.max(0, Number(prepaidAppliedBs || 0))),
-      rows: bookReportRows, subtotalBs: documentItemsSubtotalBs + servicesSubtotalBs,
-      itemDiscountsBs,
-      discountBs, discountPercent: contract?.totals?.discountPercent ?? rental?.totals?.discountPercent,
-      deliveryFeeBs, totalBs: printedTotalBs,
-    };
-    return bookOutput === 'data' ? bookData : buildContractBookReport(bookData);
-  }
+
   const contractTableCols = `
           <colgroup>
             <col style="width: 4.5%;" />
@@ -9259,6 +9244,35 @@ export const buildContractDocumentHtml = ({
     if (entry?.isCashRegistered) return 'COBRADO EN CAJA';
     return entry?.type === 'note' ? 'INFORMATIVO' : 'ANOTADO';
   };
+  if (documentKind === 'book' || documentKind === 'book_quote') {
+    const bookData = {
+      code: mainCode, customer: documentCustomerName, documentLabel: isQuoteDocument ? 'COTIZACION' : 'CONTRATO',
+      eventDate: formatDocumentDate(contract?.eventDate ?? rental?.eventDate),
+      address: eventAddress, guaranteeBs,
+      orderCode: rental?.orderCode || contract?.orderCode || '',
+      guaranteeReceived: Boolean(isGuaranteeValidated || (Number(guaranteeBs) > 0 && pendingGuaranteeBs <= 0.009)),
+      servicePaidBs: effectiveDocumentPaidBs + Math.max(0, Number(prepaidAppliedBs || 0)),
+      servicePendingBs: Math.max(0, printedTotalBs - effectiveDocumentPaidBs - Math.max(0, Number(prepaidAppliedBs || 0))),
+      rows: bookReportRows, subtotalBs: documentItemsSubtotalBs + servicesSubtotalBs,
+      itemDiscountsBs,
+      discountBs, discountPercent: contract?.totals?.discountPercent ?? rental?.totals?.discountPercent,
+      deliveryFeeBs, totalBs: printedTotalBs,
+      economic: isQuoteDocument ? null : {
+        status: economicStatusLabel,
+        serviceTotalBs: printedTotalBs, servicePaidBs: servicePaidForDocumentBs,
+        servicePendingBs: currentCommercialPendingBs, guaranteeBs, guaranteePaidBs,
+        guaranteePendingBs: pendingGuaranteeBs, damagePendingBs: economicPendingDamageBs,
+        refundedBs: economicTotalsForDocument.refundsBs, totalPendingBs: totalPendingNowBs,
+        movements: economicLedgerRowsForDocument.map(entry => ({
+          date: entry?.createdAt ? formatDateTime(entry.createdAt) : (entry?.date ? formatDocumentDate(entry.date) : '-'),
+          type: economicTypeLabel(entry), amountBs: entry?.type === 'note' ? null : Number(entry?.amountBs ?? entry?.amount ?? 0),
+          note: String(entry?.note ?? '').trim(), author: String(entry?.editedByName ?? entry?.createdByName ?? '').trim(),
+          status: economicLineStatus(entry),
+        })),
+      },
+    };
+    return bookOutput === 'data' ? bookData : buildContractBookReport(bookData);
+  }
   const economicDocumentLimit = 6;
   const economicVisibleRows = economicLedgerRowsForDocument.slice(-economicDocumentLimit);
   const economicHiddenCount = Math.max(0, economicLedgerRowsForDocument.length - economicVisibleRows.length);

@@ -65,7 +65,8 @@ export function buildContractBookReport({
   discountBs,
   discountPercent,
   deliveryFeeBs,
-  totalBs
+  totalBs,
+  economic
 }) {
   const {compact, replacementBs, grandTotalBs} = prepareContractBookReport({rows,totalBs,guaranteeBs});
 
@@ -94,6 +95,22 @@ export function buildContractBookReport({
       }</td>
     </tr>
   `; }).join('');
+
+  const moneyCell = (label, value) => '<td><span>' + escape(label) + '</span><strong>Bs ' + amount(value) + '</strong></td>';
+  const economicHtml = economic ? `<section class="book-economic">
+    <div class="economic-heading"><b>ESTADO ECONÓMICO DEL CONTRATO</b><strong>${escape(economic.status)}</strong></div>
+    <table class="economic-summary"><tbody>
+      <tr>${moneyCell('Total servicio', economic.serviceTotalBs)}${moneyCell('Pagado al servicio', economic.servicePaidBs)}${moneyCell('Saldo del servicio', economic.servicePendingBs)}</tr>
+      <tr>${moneyCell('Garantía acordada', economic.guaranteeBs)}${moneyCell('Garantía pagada', economic.guaranteePaidBs)}${moneyCell('Garantía pendiente', economic.guaranteePendingBs)}</tr>
+      <tr>${moneyCell('Daños / faltantes pendientes', economic.damagePendingBs)}${moneyCell('Devuelto al cliente', economic.refundedBs)}${moneyCell('Total pendiente', economic.totalPendingBs)}</tr>
+    </tbody></table>
+    <p class="note">Saldo del servicio + garantía pendiente + daños/faltantes pendientes = total pendiente. Apartar garantía no es un pago adicional al alquiler.</p>
+    <h2>HISTORIAL DE MOVIMIENTOS (${economic.movements.length})</h2>
+    <table class="economic-history"><colgroup><col style="width:18%"><col style="width:18%"><col style="width:13%"><col style="width:35%"><col style="width:16%"></colgroup>
+      <thead><tr><th>FECHA Y HORA</th><th>MOVIMIENTO</th><th>IMPORTE Bs</th><th>DETALLE / REGISTRADO POR</th><th>RECIBO / ESTADO</th></tr></thead>
+      <tbody>${economic.movements.map(row => `<tr><td>${escape(row.date)}</td><td>${escape(row.type)}</td><td class="number">${row.amountBs == null ? '—' : amount(row.amountBs)}</td><td>${escape(row.note || 'Sin detalle adicional')}${row.author ? '<br><b>REG.: ' + escape(row.author) + '</b>' : ''}</td><td>${escape(row.status)}</td></tr>`).join('') || '<tr><td colspan="5">Sin movimientos económicos registrados.</td></tr>'}</tbody>
+    </table>
+  </section>` : '';
 
   const dayStyle = '<style>.book-day th{text-align:left;background:#e6edf4;padding:5px 4px;font-weight:bold;break-after:avoid}</style>';
   const fontSize = compact.length > 35 ? '8pt' : '9pt';
@@ -262,6 +279,14 @@ export function buildContractBookReport({
     color: #555;
   }
 
+  .book-economic { margin-top: 10px; }
+  .economic-heading { display:flex; justify-content:space-between; gap:8px; margin-bottom:5px; font-size:9pt; break-after:avoid; }
+  .economic-summary { break-inside:avoid; }
+  .economic-summary td { width:33.33%; background:#f3f6f8; padding:5px; }
+  .economic-summary span { display:block; font-size:7pt; margin-bottom:3px; }
+  .economic-summary strong { display:block; font-size:10pt; }
+  .book-economic h2 { font-size:8pt; margin:8px 0 4px; break-after:avoid; }
+  .economic-history td { font-size:7pt; overflow-wrap:anywhere; vertical-align:top; }
   @media print {
     th,
     .subtotal,
@@ -387,6 +412,8 @@ ${dayStyle}
 
   </tbody>
 </table>
+
+${economicHtml}
 
 <p class="note">
   Importes en bolivianos. ${Number(itemDiscountsBs) > 0 ? 'Los precios e importes de los productos ya incluyen el descuento por ítem. ' : ''}DV: devolución completa registrada.
