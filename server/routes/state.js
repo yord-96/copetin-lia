@@ -3991,7 +3991,7 @@ router.post('/__copetin_db/cash/collect-receivable', async (req, res, next) => {
       state.cashMovements.push(movement);
       responseData = { rental: structuredClone(rental), movement: structuredClone(movement), movements: [structuredClone(movement)] };
       return state;
-    });
+    }, undefined, { cloneCollections: ['contracts', 'rentals', 'serviceOrders', 'cashMovements', 'cashSessions', 'settings'] });
     res.json({ ok: true, ...responseData, revision: result.revision, version: result.version, updatedAt: result.updatedAt });
   } catch (error) { if (error?.statusCode) return res.status(error.statusCode).json({ error: error.message }); next(error); }
 });
@@ -5143,7 +5143,7 @@ router.post('/__copetin_db/cash/manual-economic-movement', async (req, res, next
         }
       }
       return state;
-    });
+    }, undefined, { cloneCollections: ['contracts', 'rentals', 'cashMovements', 'settings'] });
     res.json({ ok: true, movement, contract: updatedCollectionContract ?? updatedRefundContract, rental: updatedRental, reconciliation, revision: result.revision, version: result.version, updatedAt: result.updatedAt });
   } catch (error) {
     if (error?.statusCode) return res.status(error.statusCode).json({ error: error.message });
@@ -6638,7 +6638,7 @@ router.put('/__copetin_db/contracts/:id/economic-ledger', async (req, res, next)
           ...contracts.slice(contractIndex + 1),
         ],
       };
-    });
+    }, undefined, { cloneCollections: ['contracts', 'rentals', 'clients', 'cashMovements', 'serviceOrders', 'generatedReports'] });
 
     if (!result.initialized) {
       res.status(404).json({ error: 'La base de datos aun no esta inicializada.' });

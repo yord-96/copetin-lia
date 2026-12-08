@@ -2947,21 +2947,22 @@ const applyDirectCashResultLocally = async (result = {}) => {
       : [];
   if (!createdRows.length && !result.contract && !result.rental) return;
 
-  const local = await exportLocalCollections(['cashMovements', 'cashSessions', 'contracts', 'rentals']);
-  const currentRows = Array.isArray(local?.cashMovements) ? local.cashMovements : [];
-  const byId = new Map(currentRows.map((row) => [String(row?.id ?? ''), row]));
-  createdRows.forEach((row) => {
-    const id = String(row?.id ?? '').trim();
-    if (id) byId.set(id, row);
-  });
-  const changes = { cashMovements: [...byId.values()] };
-  for (const [name, row] of [['contracts', result.contract], ['rentals', result.rental]]) {
-    if (!row?.id) continue;
-    const rows = new Map((local?.[name] ?? []).map(value => [String(value.id), value]));
-    rows.set(String(row.id), row);
-    changes[name] = [...rows.values()];
+  const storage = getLocalStorageBridge();
+  const patches = { cashMovements: createdRows };
+  if (result.contract?.id) patches.contracts = [result.contract];
+  if (result.rental?.id) patches.rentals = [result.rental];
+  if (storage?.applyServerRows) {
+    await storage.applyServerRows(patches);
+  } else {
+    const local = await exportLocalCollections(Object.keys(patches));
+    const changes = {};
+    for (const [name, incoming] of Object.entries(patches)) {
+      const rows = new Map((local?.[name] ?? []).map(row => [String(row.id), row]));
+      incoming.forEach(row => rows.set(String(row.id), row));
+      changes[name] = [...rows.values()];
+    }
+    await mergeLocalState(changes);
   }
-  await mergeLocalState(changes);
   loadedServerCollections.add('cashMovements');
   localServerCommitSerial += 1;
 };
@@ -4968,7 +4969,11 @@ export const api = {
     printRentalReceipt: (payload) => callBridge('printer', 'printRentalReceipt', false, payload),
     printReturnReceipt: (payload) => callBridge('printer', 'printReturnReceipt', false, payload),
     printCashMovementReceipt: async (payload) => {
-      if (!shouldUseServerState() || payload?.movement?.accountingTag === 'guarantee_damage_application') {
+      if (payload?.movement?.accountingTag === 'guarantee_damage_application') {
+        // This local receipt carries its data; a global sync after saving is unnecessary.
+        return getBridge().printer.printCashMovementReceipt(payload);
+      }
+      if (!shouldUseServerState()) {
         return callBridge('printer', 'printCashMovementReceipt', false, payload);
       }
       const movementId = String(payload?.movementId ?? payload?.id ?? '').trim();

@@ -9709,7 +9709,8 @@ th:nth-child(1),td:nth-child(1){width:3%}th:nth-child(2),td:nth-child(2){width:8
         `Cobro extra ${formatBs(amountBs)} registrado${receiptCode ? ` con recibo ${receiptCode}` : ''}.`,
         { force: true },
       );
-      await handlePrintEconomicReceipt({ ...movement, id: movementId }, receiptWindow);
+      // Printing is read-only; do not hold the payment form while its window loads.
+      void handlePrintEconomicReceipt({ ...movement, id: movementId }, receiptWindow);
       const ledgerSynced = await ledgerSyncPromise;
       if (!ledgerSynced) {
         throw new Error('Caja registro el cobro extra y genero el recibo, pero no se pudo enlazar la linea al cuaderno economico.');
@@ -10276,7 +10277,8 @@ th:nth-child(1),td:nth-child(1){width:3%}th:nth-child(2),td:nth-child(2){width:8
         `${isGuaranteeReceipt ? 'Garantía respaldada' : 'Abono respaldado'} con recibo ${receiptCode || 'oficial'}.`,
         { force: true },
       );
-      await handlePrintEconomicReceipt({ ...movement, id: movementId }, receiptWindow);
+      // Printing is read-only; do not hold the payment form while its window loads.
+      void handlePrintEconomicReceipt({ ...movement, id: movementId }, receiptWindow);
       const ledgerSynced = await ledgerSyncPromise;
       if (!ledgerSynced) {
         throw new Error('Caja registro el abono y genero el recibo, pero no se pudo enlazar el movimiento al cuaderno economico.');
@@ -10731,7 +10733,7 @@ th:nth-child(1),td:nth-child(1){width:3%}th:nth-child(2),td:nth-child(2){width:8
           `Garantía liquidada: ${formatBs(plan.rentalAppliedBs)} aplicada y ${formatBs(plan.refundBs)} devuelta con recibo.`,
           { force: true },
         );
-        if (movementId) await handlePrintEconomicReceipt({ ...movement, id: movementId }, receiptWindow);
+        if (movementId) void handlePrintEconomicReceipt({ ...movement, id: movementId }, receiptWindow);
         const updated = await ledgerSyncPromise;
         if (!updated) throw new Error('La aplicación fue guardada, pero no se pudo vincular la devolución al cuaderno económico.');
       } else {

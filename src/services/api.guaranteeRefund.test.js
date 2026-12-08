@@ -19,8 +19,12 @@ test('confirmed refund updates local contract, rental and cash with one small re
     const { api } = await import('./api.js'); const { getWebBridge } = await import('./webBridge.js');
     await getWebBridge().__storage.applyServerState({ contracts: [{ id: 'c', economicLedger: [] }],
       rentals: [{ id: 'r', refundBs: 0 }], cashMovements: [{ id: 'income', amountBs: 200 }] }, { replace: true });
-    const result = await api.cash.createManualMovement({ linkedContractId: 'c', accountingTag: 'guarantee_refund',
+    const originalExport = getWebBridge().__storage.exportCollections;
+    getWebBridge().__storage.exportCollections = () => { throw new Error('A confirmed refund must not copy all collections'); };
+    let result;
+    try { result = await api.cash.createManualMovement({ linkedContractId: 'c', accountingTag: 'guarantee_refund',
       type: 'egreso', amountBs: 200, description: 'Devolucion', clientOperationId: 'same-refund' });
+    } finally { getWebBridge().__storage.exportCollections = originalExport; }
     const local = await getWebBridge().__storage.exportCollections(['contracts', 'rentals', 'cashMovements']);
     assert.equal(requests, 1); assert.deepEqual(result.contract.economicLedger, ledger);
     assert.deepEqual(local.contracts[0].economicLedger, ledger); assert.equal(local.rentals[0].refundBs, 200);

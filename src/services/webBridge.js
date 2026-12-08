@@ -20194,6 +20194,28 @@ const createWebBridge = () => ({
       disableLocalStateStorage();
       return { ok: true };
     },
+    // Patch authoritative rows without cloning unrelated contracts or rentals.
+    applyServerRows: async (collections = {}) => {
+      ensureStateHydrated();
+      const changes = {};
+      for (const [name, incoming] of Object.entries(collections)) {
+        if (!Array.isArray(incoming)) throw new Error('La coleccion debe ser una lista.');
+        const patches = new Map(incoming.filter(row => row?.id != null)
+          .map(row => [String(row.id), deepClone(row)]));
+        const rows = (inMemoryState[name] ?? []).map(row => {
+          const id = String(row.id);
+          if (!patches.has(id)) return row;
+          const replacement = patches.get(id);
+          patches.delete(id);
+          return replacement;
+        });
+        changes[name] = [...rows, ...patches.values()];
+      }
+      inMemoryState = { ...inMemoryState, ...changes };
+      invalidateQueryStateSnapshot();
+      disableLocalStateStorage();
+      return { ok: true };
+    },
     beginBatch: async (state) => {
       if (activeServerBatchState) {
         throw new Error('Ya existe una transaccion interna activa.');
