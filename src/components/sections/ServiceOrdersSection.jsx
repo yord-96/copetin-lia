@@ -1,3 +1,4 @@
+import { loadOrdersItemsReportEntries } from '../../utils/ordersItemsReportLoad.js';
 import { buildOrdersItemsReport } from '../../utils/ordersItemsReport.js';
 import { updateDraftEventDate } from '../../utils/draftEventDate.js';
 import { getVipAvailableBalance } from '../../utils/vipPrepaidLedger.js';
@@ -3248,18 +3249,25 @@ function ServiceOrdersSection({
   const hasMoreFilteredContracts = visibleContractsForRender.length < filteredContracts.length;
 
 
-  const openOrdersItemsReport = () => {
-    const entries = filteredContracts.map(contract => {
-      const order = orderByContractId.get(String(contract.id));
-      const rental = [contract.id, contract.rentalId, contract.contractCode, contract.orderCode, order?.id, order?.orderCode]
-        .map(normalizeText).filter(Boolean).map(key => activeRentalByReference.get(key)).find(Boolean);
-      return {contract, rental};
-    });
-    setDocumentPreview({
-      kind: 'orders-items-report', title: 'Reporte de ítems · E / DEV', mimeType: 'text/html',
-      html: buildOrdersItemsReport({entries, from: contractDateFrom, to: contractDateTo, catalog: items}),
-      fileName: 'reporte-items-' + (contractDateFrom || 'inicio') + '-' + (contractDateTo || 'fin') + '.html',
-    });
+  const openOrdersItemsReport = async () => {
+    const selected = filteredContracts.slice();
+    const from = contractDateFrom;
+    const to = contractDateTo;
+    setDocumentPreview({kind: 'orders-items-report', title: 'Cargando ítems de contratos...', loading: true});
+    try {
+      const entries = await loadOrdersItemsReportEntries(selected, async contract => {
+        const {fullContract, fullRental} = await loadFullContractEconomicsTarget(contract, 'orders-items-report');
+        return {contract: {...contract, ...fullContract, responsibleName: contract.responsibleName}, rental: fullRental};
+      });
+      setDocumentPreview(current => current?.kind === 'orders-items-report' ? {
+        kind: 'orders-items-report', title: 'Reporte de ítems · E / DEV', mimeType: 'text/html',
+        html: buildOrdersItemsReport({entries, from, to, catalog: items}),
+        fileName: 'reporte-items-' + (from || 'inicio') + '-' + (to || 'fin') + '.html',
+      } : current);
+    } catch (error) {
+      setDocumentPreview(current => current?.kind === 'orders-items-report' ? null : current);
+      setActionFeedback('No se pudo cargar el reporte completo: ' + (error?.message || 'Intenta nuevamente.'));
+    }
   };
 
   const openOrdersRangeReport = () => {
