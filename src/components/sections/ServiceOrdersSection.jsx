@@ -1,3 +1,4 @@
+import { buildOrdersItemsReport } from '../../utils/ordersItemsReport.js';
 import { updateDraftEventDate } from '../../utils/draftEventDate.js';
 import { getVipAvailableBalance } from '../../utils/vipPrepaidLedger.js';
 import VipContractPaymentPanel from './VipContractPaymentPanel.jsx';
@@ -3246,6 +3247,20 @@ function ServiceOrdersSection({
 
   const hasMoreFilteredContracts = visibleContractsForRender.length < filteredContracts.length;
 
+
+  const openOrdersItemsReport = () => {
+    const entries = filteredContracts.map(contract => {
+      const order = orderByContractId.get(String(contract.id));
+      const rental = [contract.id, contract.rentalId, contract.contractCode, contract.orderCode, order?.id, order?.orderCode]
+        .map(normalizeText).filter(Boolean).map(key => activeRentalByReference.get(key)).find(Boolean);
+      return {contract, rental};
+    });
+    setDocumentPreview({
+      kind: 'orders-items-report', title: 'Reporte de ítems · E / DEV', mimeType: 'text/html',
+      html: buildOrdersItemsReport({entries, from: contractDateFrom, to: contractDateTo, catalog: items}),
+      fileName: 'reporte-items-' + (contractDateFrom || 'inicio') + '-' + (contractDateTo || 'fin') + '.html',
+    });
+  };
 
   const openOrdersRangeReport = () => {
     const rows = filteredContracts;
@@ -12099,6 +12114,7 @@ th:nth-child(1),td:nth-child(1){width:3%}th:nth-child(2),td:nth-child(2){width:8
                 >
                   Generar reporte
                 </button>
+                <button type="button" className="ghost-button" onClick={openOrdersItemsReport}>Reporte de ítems · E / DEV</button>
               </header>
 
               <div className="orders-status-tabs">
