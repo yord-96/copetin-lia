@@ -1,2 +1,24 @@
 ﻿.orders-item-search-backdrop{position:fixed;inset:0;z-index:1600;background:#0009;display:flex;align-items:center;justify-content:center;padding:20px}.orders-item-search-panel{width:min(1600px,98vw);max-height:94vh;display:flex;flex-direction:column;gap:14px;background:var(--surface,#202832);color:var(--text,#eef4ff);border:1px solid #526072;border-radius:16px;padding:20px;box-shadow:0 12px 60px #0008}.orders-item-search-panel header{display:flex;justify-content:space-between;align-items:center;gap:16px}.orders-item-search-panel h2,.orders-item-search-panel p{margin:0}.orders-item-search-panel header p{margin-top:6px}.orders-item-search-controls{display:grid;grid-template-columns:2fr 1fr;gap:14px}.orders-item-search-controls label{display:grid;gap:6px}.orders-item-search-controls input,.orders-item-search-controls select{padding:12px;min-width:0;border:1px solid #61718a;border-radius:8px;background:#172438;color:#fff}.orders-item-search-table{overflow:auto;min-height:0;flex:1}.orders-item-search-table table{border-collapse:collapse;width:100%;min-width:1150px;font-size:13px}.orders-item-search-table th{position:sticky;top:0;background:#16365d;z-index:1;text-align:left}.orders-item-search-table th,.orders-item-search-table td{border:1px solid #536174;padding:9px;vertical-align:top}.orders-item-search-table td:first-child{min-width:190px}.orders-item-search-table small{display:block;margin-top:5px;opacity:.8}.orders-item-search-panel footer{display:flex;justify-content:flex-end;gap:14px;align-items:center}.orders-item-search-summary{font-size:13px}@media(max-width:700px){.orders-item-search-backdrop{padding:8px}.orders-item-search-panel{padding:12px;max-height:96vh}.orders-item-search-controls{grid-template-columns:1fr}.orders-item-search-panel footer{justify-content:space-between;font-size:12px}}
 .orders-item-search-panel{font-family:Arial,sans-serif}.orders-item-search-table table{color:inherit}.orders-item-search-table th{color:#fff}.orders-item-search-panel button{font-family:inherit;padding:8px 12px;border-radius:7px;border:1px solid #61718a;background:#172438;color:#eef4ff;cursor:pointer}.orders-item-search-panel button:disabled{opacity:.45;cursor:default}
+/* Keep reporting actions together, with search taking only the remaining space. */
+.orders-view .orders-toolbar.orders-contract-report-toolbar{display:flex!important;flex-wrap:wrap!important;align-items:center;gap:8px}
+.orders-view .orders-contract-report-toolbar>.orders-search{flex:1 1 220px!important;min-width:180px!important;width:auto!important;max-width:430px}
+.orders-view .orders-contract-report-toolbar>.orders-date-range-filter{flex:0 1 auto;min-width:0}
+.orders-contract-report-actions{display:flex;flex:0 0 auto;align-items:center;gap:8px;margin-left:auto}
+.orders-contract-report-actions>button{width:auto!important;white-space:nowrap;flex:0 0 auto}
+.orders-item-search-panel{background:#fff;color:#172033;border-color:#c3cedb}
+.orders-item-search-panel h2,.orders-item-search-panel p,.orders-item-search-panel label{color:inherit}
+.orders-item-search-controls input,.orders-item-search-controls select{background:#fff;color:#172033;border-color:#93a4ba;color-scheme:light}
+.orders-item-search-controls input::placeholder{color:#5b6b80}
+.orders-item-search-table td{background:#fff;color:#172033}
+.orders-item-search-table tbody tr:nth-child(even) td{background:#f1f5f9}
+html[data-theme="dark"] .orders-item-search-panel{background:#1b2533!important;color:#e3ebf5!important;border-color:#526078!important;color-scheme:dark}
+html[data-theme="dark"] .orders-item-search-panel :is(h2,p,label,footer,small){color:#e3ebf5!important}
+html[data-theme="dark"] .orders-item-search-controls :is(input,select){background:#142337!important;color:#eef4ff!important;border-color:#61718a!important;-webkit-text-fill-color:#eef4ff!important;color-scheme:dark}
+html[data-theme="dark"] .orders-item-search-table td{background:#1b2533!important;color:#e3ebf5!important;border-color:#526078!important}
+html[data-theme="dark"] .orders-item-search-table tbody tr:nth-child(even) td{background:#243247!important}
+html[data-theme="dark"] .orders-item-search-table th{background:#16365d!important;color:#fff!important;border-color:#526078!important}
+@media(max-width:800px){.orders-view .orders-contract-report-toolbar>.orders-search{max-width:none;flex-basis:100%!important}.orders-contract-report-actions{flex-wrap:wrap;justify-content:flex-end;margin-left:0;width:100%}}
+.orders-view .orders-contract-report-toolbar>.orders-search{max-width:430px!important}
+@media(max-width:800px){.orders-view .orders-contract-report-toolbar>.orders-search{max-width:none!important}}
+.orders-view .orders-contract-report-toolbar>.orders-search{box-sizing:border-box!important}

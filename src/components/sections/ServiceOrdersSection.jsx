@@ -12121,7 +12121,7 @@ th:nth-child(1),td:nth-child(1){width:3%}th:nth-child(2),td:nth-child(2){width:8
         ) : (
           <>
             <div className="orders-filter-panel">
-              <header className="orders-toolbar">
+              <header className="orders-toolbar orders-contract-report-toolbar">
                 <label className="orders-search">
                   <input
                     ref={contractSearchInputRef}
@@ -12146,6 +12146,7 @@ th:nth-child(1),td:nth-child(1){width:3%}th:nth-child(2),td:nth-child(2){width:8
                     </button>
                   ) : null}
                 </div>
+                <div className="orders-contract-report-actions">
                 <button
                   type="button"
                   className="primary-button"
@@ -12156,6 +12157,7 @@ th:nth-child(1),td:nth-child(1){width:3%}th:nth-child(2),td:nth-child(2){width:8
                 </button>
                 <button type="button" className="ghost-button" onClick={openOrdersItemsReport}>Reporte ítem</button>
                 <button type="button" className="ghost-button" onClick={openItemsSearchPanel}>Panel de búsqueda</button>
+                </div>
               </header>
 
               <div className="orders-status-tabs">
