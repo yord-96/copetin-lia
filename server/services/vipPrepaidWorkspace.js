@@ -42,6 +42,7 @@ export function buildVipWorkspace(state, clientId) {
     const charges = (contract.economicLedger || []).filter(row => !row.deletedAt && row.type === 'charge');
     const damageBs = Math.max(Number(rental?.returnSettlement?.penaltiesBs || 0), sum(charges, row => row.amountBs));
     const transportServicesBs = sum((contract.services || rental?.services || []).filter(row => norm([row.name, row.serviceName, row.description, row.type].join(' ')).includes('transport')), row => row.totalBs ?? row.lineTotalBs ?? row.amountBs ?? Number(row.quantity || 1) * Number(row.unitPriceBs || 0));
+    const extraServicesBs = sum((contract.services || rental?.services || []).filter(row => !norm([row.name, row.serviceName, row.description, row.type].join(' ')).includes('transport')), row => row.totalBs ?? row.lineTotalBs ?? row.amountBs ?? Number(row.quantity || 1) * Number(row.unitPriceBs || 0));
     const transportBs = money(Math.max(0, Number(contract.totals?.deliveryFeeBs || contract.deliveryFeeBs || 0), Number(rental?.totals?.deliveryFeeBs || rental?.deliveryFeeBs || 0)) + transportServicesBs);
     const guarantee = getOrdersGuaranteeEconomicSummary(contract, cash, cashSummary);
     const damageCashBs = sum(linkedCash.filter(row => row.collectionTarget === 'damage' || norm(row.accountingTag).includes('damage') || norm(row.category).includes('danos')), row => Math.max(0, Number(row.amountBs || 0)));
@@ -54,7 +55,7 @@ export function buildVipWorkspace(state, clientId) {
       id: contract.id, code: contract.contractCode, orderCode: rental?.orderCode || contract.orderCode || '',
       eventDate: contract.eventDate, createdAt: contract.contractDate || contract.createdAt,
       customerName: contract.customerName, address: contract.address || rental?.address || '', logisticsMode: contract.logisticsMode || rental?.logisticsMode,
-      ...balance, transportBs, damageBs: money(damageBs), prepaidBs: prepaid, vipConsumedBs: sum(prepaidRows, row => Math.abs(row.amountBs)), storedPrepaidBs: storedPrepaid,
+      ...balance, transportBs, extraServicesBs, damageBs: money(damageBs), prepaidBs: prepaid, vipConsumedBs: sum(prepaidRows, row => Math.abs(row.amountBs)), storedPrepaidBs: storedPrepaid,
       historicalPaidBs: sum((contract.vipSettlements || []).filter(row => row.mode === 'historical' && !row.deletedAt), row => row.serviceBs + row.damageBs),
       items: (contract.items || rental?.items || []).map(row => ({ name: row.itemName || row.name, quantity: row.quantity, amountBs: row.lineTotalBs, date: row.serviceDate, day: row.serviceDayLabel })),
       services: (contract.services || []).map(row => ({ name: row.name || row.serviceName || row.description || 'Servicio', amountBs: row.totalBs ?? row.lineTotalBs ?? row.amountBs, date: row.serviceDate })),
@@ -265,17 +266,25 @@ export function mutateVipAccount(state, payload, now = new Date().toISOString())
       const serviceBs = money(payload.serviceBs), damageBs = money(payload.damageBs);
       if (![Number(payload.serviceBs), Number(payload.damageBs)].every(Number.isFinite) || serviceBs < 0 || damageBs < 0 || serviceBs + damageBs <= 0) fail('Indica un importe válido de alquiler o daños.');
       if (serviceBs > row.commercialPendingBs + .009 || damageBs > row.damagePendingBs + .009) fail('El importe supera el saldo pendiente del contrato.');
+      let commercialBreakdown = null;
+      if (payload.commercialBreakdown) {
+        const parts = payload.commercialBreakdown;
+        if (!['rentalBs', 'transportBs', 'extraServicesBs'].every(key => Number.isFinite(Number(parts[key])) && Number(parts[key]) >= 0)) fail('El desglose del pago no es válido.');
+        commercialBreakdown = {rentalBs: money(parts.rentalBs), transportBs: money(parts.transportBs), extraServicesBs: money(parts.extraServicesBs)};
+        if (Math.abs(money(commercialBreakdown.rentalBs + commercialBreakdown.transportBs + commercialBreakdown.extraServicesBs) - serviceBs) > .009) fail('El desglose no coincide con el pago comercial.');
+        if (commercialBreakdown.transportBs > row.transportBs + .009 || commercialBreakdown.extraServicesBs > row.extraServicesBs + .009) fail('Transporte o servicios supera el importe registrado en el contrato. Registra el cargo antes de pagarlo.');
+      }
       const amountBs = money(serviceBs + damageBs);
       if (payload.mode === 'balance' && payload.date > vipDate()) fail('El saldo se aplica en la fecha del pago. No registres una aplicación futura antes de que el saldo esté habilitado.');
       if (payload.mode === 'balance' && amountBs > getVipAvailableBalance(client, payload.date) + .009) fail('El saldo habilitado para esa fecha no alcanza. Revisa la fecha desde la que se puede usar el saldo.', 409);
       const contract = state.contracts.find(c => c.id === row.id);
       const rental = resolveActiveRentalForContract(state.rentals, contract);
-      const settlement = { id: crypto.randomUUID(), mode: payload.mode, serviceBs, damageBs, createdAt, registeredAt: now, reason, reference: String(payload.reference || '').trim(), createdBy: actorName, clientOperationId: operationId, clientId: client.id };
+      const settlement = { id: crypto.randomUUID(), mode: payload.mode, serviceBs, damageBs, ...(commercialBreakdown ? {commercialBreakdown} : {}), createdAt, registeredAt: now, reason, reference: String(payload.reference || '').trim(), createdBy: actorName, clientOperationId: operationId, clientId: client.id };
       contract.vipSettlements = [...(contract.vipSettlements || []), settlement];
       if (payload.mode === 'balance') {
         client.prepaidBalanceBs = money(Number(client.prepaidBalanceBs || 0) - amountBs);
         client.prepaidTotalUsedBs = money(Number(client.prepaidTotalUsedBs || 0) + amountBs);
-        client.prepaidMovements.push({ id: settlement.id, type: 'charge', amountBs: -amountBs, serviceBs, damageBs, description: `Aplicación VIP contrato ${row.code}: ${reason}`, sourceType: 'rental', sourceId: rental?.id || contract.id, orderCode: row.orderCode, balanceAfterBs: client.prepaidBalanceBs, nonPhysical: true, createdAt, registeredAt: now, createdBy: actorName, reference: settlement.reference });
+        client.prepaidMovements.push({ id: settlement.id, type: 'charge', amountBs: -amountBs, serviceBs, damageBs, ...(commercialBreakdown ? {commercialBreakdown} : {}), description: `Aplicación VIP contrato ${row.code}: ${reason}`, sourceType: 'rental', sourceId: rental?.id || contract.id, orderCode: row.orderCode, balanceAfterBs: client.prepaidBalanceBs, nonPhysical: true, createdAt, registeredAt: now, createdBy: actorName, reference: settlement.reference });
       }
       const newPaid = money(row.paidBs + serviceBs);
       const applied = money(Math.max(row.prepaidBs, row.storedPrepaidBs) + (payload.mode === 'balance' ? serviceBs : 0));
@@ -284,7 +293,7 @@ export function mutateVipAccount(state, payload, now = new Date().toISOString())
       contract.economicLedger ||= [];
       // A note cannot be converted into a second cash receipt by the economic
       // editor. The structured settlement and payment fields own these amounts.
-      contract.economicLedger.push({ id: settlement.id, type: 'note', amountBs: 0, note: `${payload.mode === 'historical' ? 'Cancelación histórica ya incluida en saldo conciliado' : 'Aplicación de saldo VIP'}. Alquiler Bs ${serviceBs.toFixed(2)}; daños Bs ${damageBs.toFixed(2)}. ${settlement.reference}. ${reason}`, createdAt, createdByName: actorName, nonPhysical: true, vipSettlementId: settlement.id, reference: settlement.reference });
+      contract.economicLedger.push({ id: settlement.id, type: 'note', amountBs: 0, note: `${payload.mode === 'historical' ? 'Cancelación histórica ya incluida en saldo conciliado' : 'Aplicación de saldo VIP'}. Alquiler Bs ${serviceBs.toFixed(2)}; daños Bs ${damageBs.toFixed(2)}. ${commercialBreakdown ? `Desglose: alquiler Bs ${commercialBreakdown.rentalBs.toFixed(2)}, transporte Bs ${commercialBreakdown.transportBs.toFixed(2)}, servicios extras Bs ${commercialBreakdown.extraServicesBs.toFixed(2)}. ` : ''}${settlement.reference}. ${reason}`, createdAt, createdByName: actorName, nonPhysical: true, vipSettlementId: settlement.id, reference: settlement.reference });
       if (rental) {
         rental.payment = { ...rental.payment, paidAtRentalBs: newPaid, prepaidAppliedBs: applied, damageCollectedBs: money(Math.max(Number(rental.payment?.damageCollectedBs || 0), Number(rental.returnSettlement?.damageCollectedBs || 0)) + damageBs), pendingPaymentBs: money(row.totalPendingBs - amountBs), status: row.totalPendingBs - amountBs <= .009 ? 'cancelado' : 'a_cuenta' };
         rental.prepaidAppliedBs = applied;

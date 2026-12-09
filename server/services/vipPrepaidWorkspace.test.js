@@ -157,3 +157,21 @@ test('correcting a historical VIP deposit also voids its mistaken cash receipt, 
   mutateVipAccount(s, { action: 'movement', movementAction: 'edit', movementId: 'opening', clientId: 'vip', amountBs: 175, nonPhysical: true, date: '2026-11-24', availableFromDate: '2026-11-24', reason: 'Era arrastre, no dinero nuevo', reference: 'Excel F115', actorUserId: 'operator', expectedBalanceBs: 200, expectedUpdatedAt: 'original', clientOperationId: 'fix-credit' });
   assert.equal(c.prepaidBalanceBs, 175);assert.equal(s.cashMovements.length, 2);assert.equal(s.cashMovements[1].receiptStatus, 'anulado');assert.equal(c.prepaidMovements[0].nonPhysical, true);
 });
+
+test('VIP payment stores rental transport extra services and damages while consuming the fund only once',()=>{
+ const s=fixture();merge(s);s.contracts[0].totals.deliveryFeeBs=25;s.contracts[0].services=[{name:'Servicio extra',quantity:1,lineTotalBs:15}];
+ const cash=structuredClone(s.cashMovements);
+ const payload=payment(s,{commercialBreakdown:{rentalBs:60,transportBs:25,extraServicesBs:15}});
+ mutateVipAccount(s,payload);
+ assert.equal(s.clients[0].prepaidBalanceBs,70);assert.deepEqual(s.cashMovements,cash);
+ assert.equal(s.contracts[0].payment.paidAtApprovalBs,100);
+ assert.deepEqual(s.contracts[0].vipSettlements.at(-1).commercialBreakdown,payload.commercialBreakdown);
+ assert.deepEqual(s.clients[0].prepaidMovements.at(-1).commercialBreakdown,payload.commercialBreakdown);
+ assert.equal(buildVipWorkspace(s,'vip').rows[0].damagePendingBs,0);
+ assert.equal(mutateVipAccount(s,payload).duplicate,true);assert.equal(s.clients[0].prepaidBalanceBs,70);
+});
+test('VIP breakdown rejects duplicated totals and unregistered transport or extra services',()=>{
+ for(const parts of [{rentalBs:100,transportBs:10,extraServicesBs:0},{rentalBs:90,transportBs:10,extraServicesBs:0},{rentalBs:90,transportBs:0,extraServicesBs:10},{rentalBs:110,transportBs:-10,extraServicesBs:0}]){
+  const s=fixture();merge(s);assert.throws(()=>mutateVipAccount(s,payment(s,{commercialBreakdown:parts})));assert.equal(s.clients[0].prepaidBalanceBs,200);
+ }
+});
