@@ -1,3 +1,4 @@
+import OrdersItemSearchPanel from './OrdersItemSearchPanel.jsx';
 import { composeOrdersItemsReportEntry, loadOrdersItemsReportEntries } from '../../utils/ordersItemsReportLoad.js';
 import { buildOrdersItemsReport } from '../../utils/ordersItemsReport.js';
 import { updateDraftEventDate } from '../../utils/draftEventDate.js';
@@ -1924,6 +1925,8 @@ function ServiceOrdersSection({
   const [editingServiceId, setEditingServiceId] = useState('');
   const [itemSearch, setItemSearch] = useState('');
   const [itemCategoryFilter, setItemCategoryFilter] = useState('all');
+  const [itemSearchPanel, setItemSearchPanel] = useState(null);
+  const itemSearchRequestRef = useRef(0);
   const economicModalSessionRef = useRef(0);
   const [contractEconomicsVipClient, setContractEconomicsVipClient] = useState(null);
   const [catalogVisibleCount, setCatalogVisibleCount] = useState(CATALOG_PAGE_SIZE);
@@ -3250,6 +3253,22 @@ function ServiceOrdersSection({
 
   const hasMoreFilteredContracts = visibleContractsForRender.length < filteredContracts.length;
 
+
+  const openItemsSearchPanel = async () => {
+    const requestId = ++itemSearchRequestRef.current;
+    const selected = filteredContracts.slice();
+    const meta = {from: contractDateFrom, to: contractDateTo, contractCount: selected.length};
+    setItemSearchPanel({...meta, entries: [], loading: true});
+    try {
+      const entries = await loadOrdersItemsReportEntries(selected, async contract => {
+        const {fullContract, fullRental} = await loadFullContractEconomicsTarget(contract, 'orders-items-report');
+        return composeOrdersItemsReportEntry(contract, fullContract, fullRental);
+      });
+      if (requestId === itemSearchRequestRef.current) setItemSearchPanel({...meta, entries, loading: false});
+    } catch (error) {
+      if (requestId === itemSearchRequestRef.current) setItemSearchPanel({...meta, entries: [], loading: false, error: error.message || 'No se pudieron cargar los ítems.'});
+    }
+  };
 
   const openOrdersItemsReport = async () => {
     const selected = filteredContracts.slice();
@@ -12135,7 +12154,8 @@ th:nth-child(1),td:nth-child(1){width:3%}th:nth-child(2),td:nth-child(2){width:8
                 >
                   Generar reporte
                 </button>
-                <button type="button" className="ghost-button" onClick={openOrdersItemsReport}>Reporte de ítems · E / DEV</button>
+                <button type="button" className="ghost-button" onClick={openOrdersItemsReport}>Reporte ítem</button>
+                <button type="button" className="ghost-button" onClick={openItemsSearchPanel}>Panel de búsqueda</button>
               </header>
 
               <div className="orders-status-tabs">
@@ -15338,6 +15358,7 @@ th:nth-child(1),td:nth-child(1){width:3%}th:nth-child(2),td:nth-child(2){width:8
         </div>
       ) : null}
 
+      {itemSearchPanel ? <OrdersItemSearchPanel data={itemSearchPanel} catalog={items} onClose={() => { itemSearchRequestRef.current += 1; setItemSearchPanel(null); }} /> : null}
       {documentPreview ? (
         <div className="orders-modal-backdrop document-preview-backdrop" onClick={closeDocumentPreview}>
           <div className="orders-modal orders-preview-modal" onClick={(event) => event.stopPropagation()}>
