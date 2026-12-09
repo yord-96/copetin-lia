@@ -7,32 +7,9 @@ const amount = value => Number(value || 0).toLocaleString('es-BO', {
 });
 
 export function prepareContractBookReport({rows = [], totalBs, guaranteeBs}) {
-  const compact = [];
-  const combos = new Map();
-
-  for (const row of rows) {
-    const key = row.comboKey ? `${row.dayKey || ''}:${row.comboKey}:${row.quantity}` : '';
-    const existing = key && combos.get(key);
-
-    if (existing) {
-      existing.names.push(row.name);
-      existing.totalBs += row.totalBs;
-      existing.unitPriceBs = existing.quantity
-        ? existing.totalBs / existing.quantity
-        : 0;
-      existing.issues.push(...row.issues);
-      existing.returned = existing.returned && row.returned;
-    } else {
-      const next = {
-        ...row,
-        names: [row.name],
-        issues: [...row.issues]
-      };
-
-      compact.push(next);
-      if (key) combos.set(key, next);
-    }
-  }
+  // Each component is physical inventory. Equal quantities in a combo do not
+  // make two different products one line (10 yellow + 10 red are 20 chairs).
+  const compact = rows.map(row => ({...row, names: [row.name], issues: [...row.issues]}));
 
   const replacementBs = rows.reduce(
     (sum, row) =>

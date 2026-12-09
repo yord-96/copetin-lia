@@ -20,9 +20,11 @@ test('book Excel uses the same compact rows, numeric amounts and guarantee as th
   const compact = prepareContractBookReport(report);
   const workbook = await buildContractBookWorkbook(report);
   const sheet = workbook.worksheets[0];
-  assert.equal(compact.compact.length,1);
-  assert.equal(sheet.getCell('B6').value,'SILLA + COJIN');
+  assert.equal(compact.compact.length,2);
+  assert.equal(sheet.getCell('B6').value,'SILLA');
   assert.equal(sheet.getCell('C6').value,18);
+  assert.equal(sheet.getCell('B7').value,'COJIN');
+  assert.equal(sheet.getCell('C7').value,18);
   assert.equal(sheet.getCell('D6').value,10);
   assert.equal(sheet.getCell('E6').value,180);
   const summary = [];
@@ -46,7 +48,7 @@ test('Excel keeps repeated combos separate for each day and includes daily servi
   const workbook=await buildContractBookWorkbook(report);const sheet=workbook.worksheets[0];
   const descriptions=[];const days=[];
   sheet.eachRow(row=>{if(typeof row.getCell(1).value==='number')descriptions.push(row.getCell(2).value);if(String(row.getCell(1).value).startsWith('Dia '))days.push(row.getCell(1).value);});
-  assert.deepEqual(descriptions,['SILLA + COJIN','SILLA + COJIN','SERVICIO: TRANSPORTE']);
+  assert.deepEqual(descriptions,['SILLA','COJIN','SILLA','COJIN','SERVICIO: TRANSPORTE']);
   assert.match(days[0],/04\/12\/2026.*180.00/);assert.match(days[1],/05\/12\/2026.*240.00/);
 });
 
@@ -65,6 +67,6 @@ test('book Excel download is protected and exports the full authoritative contra
     assert.equal(response.status,200);
     assert.match(response.headers.get('Content-Type'),/spreadsheetml/);
     const {default:ExcelJS}=await import('exceljs');const workbook=new ExcelJS.Workbook();await workbook.xlsx.load(await response.arrayBuffer());
-    assert.equal(workbook.worksheets[0].getCell('B6').value,'SILLA + COJIN');
+    assert.equal(workbook.worksheets[0].getCell('B6').value,'SILLA');
   } finally {if(server)await new Promise(resolve=>server.close(resolve));await fs.rm(directory,{recursive:true,force:true});}
 });
