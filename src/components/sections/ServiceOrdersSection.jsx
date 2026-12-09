@@ -1925,6 +1925,7 @@ function ServiceOrdersSection({
   const [itemSearch, setItemSearch] = useState('');
   const [itemCategoryFilter, setItemCategoryFilter] = useState('all');
   const economicModalSessionRef = useRef(0);
+  const [contractEconomicsVipClient, setContractEconomicsVipClient] = useState(null);
   const [catalogVisibleCount, setCatalogVisibleCount] = useState(CATALOG_PAGE_SIZE);
   const [catalogModalOpen, setCatalogModalOpen] = useState(false);
   const [activeScheduleDayId, setActiveScheduleDayId] = useState('');
@@ -9081,6 +9082,7 @@ th:nth-child(1),td:nth-child(1){width:3%}th:nth-child(2),td:nth-child(2){width:8
 
   const handleOpenContractEconomics = async (contractRow) => {
     const session = ++economicModalSessionRef.current;
+    setContractEconomicsVipClient(null);
     setGuaranteeRefundWarning('');
     setContractEconomicsError('');
     resetContractEconomicsCollectionDraft();
@@ -9096,6 +9098,7 @@ th:nth-child(1),td:nth-child(1){width:3%}th:nth-child(2),td:nth-child(2){width:8
       const context = await api.contracts.getEconomicContext(identifier);
       if (session !== economicModalSessionRef.current) return;
       setContractEconomicsTarget(context?.contract ?? contractRow);
+      setContractEconomicsVipClient(context?.vipClient ?? null);
       setContractEconomicsFullRental(context?.rental ?? null);
       setContractEconomicsContextMovements(
         Array.isArray(context?.cashMovements) ? context.cashMovements : [],
@@ -9113,6 +9116,7 @@ th:nth-child(1),td:nth-child(1){width:3%}th:nth-child(2),td:nth-child(2){width:8
 
   const closeContractEconomics = () => {
     economicModalSessionRef.current += 1;
+    setContractEconomicsVipClient(null);
     setReturnChargeEditIssue(null);
     setReturnChargeEditDraft({ damagedUnitChargeBs: '', missingUnitChargeBs: '' });
     setReturnChargeEditError('');
@@ -9839,7 +9843,8 @@ th:nth-child(1),td:nth-child(1){width:3%}th:nth-child(2),td:nth-child(2){width:8
       try {
         const context = await api.contracts.getEconomicContext(updated.id, { repairLegacy: false });
         if (session !== economicModalSessionRef.current) return updated;
-        setContractEconomicsFullRental(context?.rental ?? null);
+        setContractEconomicsVipClient(context?.vipClient ?? null);
+      setContractEconomicsFullRental(context?.rental ?? null);
         setContractEconomicsContextMovements(context?.cashMovements ?? []);
         setRecentEconomicCashMovements(context?.cashMovements ?? []);
       } catch (error) { console.warn('El pago se guardo; no se pudo refrescar Caja Grande.', error); }
@@ -13082,7 +13087,7 @@ th:nth-child(1),td:nth-child(1){width:3%}th:nth-child(2),td:nth-child(2){width:8
             </header>
 
             <div className="contract-economics-body">
-              <VipContractPaymentPanel key={contractEconomicsData.contract?.id} client={clients.find(client => client.prepaidEnabled && !client.deletedAt && [client.id, ...(client.mergedClientIds || [])].includes(contractEconomicsData.contract?.clientId))} contract={contractEconomicsData.contract} currentUser={currentUser} onUpdated={() => handleOpenContractEconomics(contractEconomicsData.contract)} />
+              <VipContractPaymentPanel key={contractEconomicsData.contract?.id} client={contractEconomicsVipClient ?? clients.find(client => client.prepaidEnabled && !client.deletedAt && [client.id, ...(client.mergedClientIds || [])].includes(contractEconomicsData.contract?.clientId))} contract={contractEconomicsData.contract} currentUser={currentUser} onUpdated={() => handleOpenContractEconomics(contractEconomicsData.contract)} />
               {isLoadingContractEconomics ? (
                 <p className="status">Cargando informacion economica del contrato...</p>
               ) : null}

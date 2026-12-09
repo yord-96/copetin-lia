@@ -1,3 +1,4 @@
+import { contractVipClient } from '../../src/utils/contractVipClient.js';
 import { createAttendanceVisibility } from '../../src/utils/attendanceVisibility.js';
 import { resolveCashReceipt } from '../storage/cashReceiptStore.js';
 import { matchesPettyExpenseCategory, matchesPettyMovementQuery } from '../../src/utils/pettyExpenseCategories.js';
@@ -1163,6 +1164,7 @@ router.get('/__copetin_db/contracts/:id/economic-context', async (req, res, next
     res.json({
       ok: true,
       contract,
+      vipClient: contractVipClient(state.clients, contract),
       rental,
       serviceOrder,
       cashMovements: movements,
