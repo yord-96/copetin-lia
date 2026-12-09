@@ -8809,7 +8809,9 @@ export const buildContractDocumentHtml = ({
     .reduce((sum, line) => sum + getDocumentLineTotalBs(line, dayInfo.multiplier), 0).toFixed(2));
   const renderContractItemRow = (line, multiplier = 1) => {
         const item = catalogById.get(String(line.itemId ?? ''));
-        const meta = getContractItemMeta(line, item);
+        const plainContractCombo = documentKind === 'contract' && Boolean(line.comboLineKey);
+        const meta = getContractItemMeta(plainContractCombo ? {...line, comboName: '', comboComponentName: ''} : line, item);
+        const printedObservation = String(line.observation ?? '').trim().split('\n').filter(text => !plainContractCombo || !/^combo\s*:/i.test(text.trim())).join('\n');
         const area = line._area || getContractAreaMeta(resolveInventoryArea(getContractAreaSource(line, item)));
         const supplierSupportLines = supplierSupportByItem.get(String(line.lineKey ?? '').trim())
           ?? supplierSupportByItem.get(String(line.itemId ?? '').trim());
@@ -8829,7 +8831,11 @@ export const buildContractDocumentHtml = ({
           && String(entry.serviceDate ?? '') === String(line.serviceDate ?? '')) : [];
         const comboQuantity = Math.max(1, Number(line.comboQuantity ?? 1));
         const comboTotalBs = comboLines.reduce((sum, entry) => sum + getDocumentLineTotalBs(entry, multiplier), 0);
-        const comboHeader = comboLines[0] === line ? `<tr class="rc-combo-price-row"><td></td><td><b>COMBO: ${escapeHtml(line.comboName || 'Combo')}</b><span class="rc-item-meta">Precio por combo; componentes incluidos abajo</span></td><td class="num">${comboQuantity}</td><td class="num">${formatBs(comboTotalBs / comboQuantity)}</td><td class="num">${formatBs(comboTotalBs)}</td><td></td><td></td><td></td></tr>` : '';
+        const comboPriceLine = comboLines.find(entry => entry.comboPricingRole === 'price') ?? comboLines.find(entry => getDocumentLineTotalBs(entry, multiplier) > 0) ?? comboLines[0];
+        const componentPrintedTotalBs = plainContractCombo ? (comboPriceLine === line ? comboTotalBs : 0) : lineTotalBs;
+        const componentPrintedUnitBs = plainContractCombo ? (displayQuantity > 0 ? componentPrintedTotalBs / displayQuantity : 0) : unitPriceBs;
+        const showComponentPrice = !plainContractCombo || comboPriceLine === line;
+        const comboHeader = !plainContractCombo && comboLines[0] === line ? `<tr class="rc-combo-price-row"><td></td><td><b>COMBO: ${escapeHtml(line.comboName || 'Combo')}</b><span class="rc-item-meta">Precio por combo; componentes incluidos abajo</span></td><td class="num">${comboQuantity}</td><td class="num">${formatBs(comboTotalBs / comboQuantity)}</td><td class="num">${formatBs(comboTotalBs)}</td><td></td><td></td><td></td></tr>` : '';
         const returnIssueSummary = getReturnIssueSummaryForLine(line);
         const movement = isQuoteDocument ? null : contractDocumentMovement(line, rental);
         const bookDayIndex = hasDailySchedulePricing ? resolveScheduleDayIndexForDocumentLine(line) : hasDurationPricing ? Math.floor(bookReportRows.length / Math.max(1, documentItems.length)) : -1;
@@ -8852,11 +8858,11 @@ export const buildContractDocumentHtml = ({
             <span class="rc-item-name">${escapeHtml(line.itemName)}</span>
             ${meta ? `<span class="rc-item-meta">${escapeHtml(meta)}</span>` : ''}
             ${supplierSupportLabel ? `<span class="rc-item-supplier">${escapeHtml(supplierSupportLabel)}</span>` : ''}
-            ${String(line.observation ?? '').trim() ? `<span class="rc-item-observation">${escapeHtml(String(line.observation ?? '').trim())}</span>` : ''}
+            ${printedObservation ? `<span class="rc-item-observation">${escapeHtml(printedObservation)}</span>` : ''}
           </td>
           <td class="num">${displayQuantity}</td>
-          <td class="num">${line.comboLineKey ? 'Incluido' : formatBs(unitPriceBs)}</td>
-          <td class="num">${line.comboLineKey ? 'Incluido' : formatBs(lineTotalBs)}</td>
+          <td class="num">${plainContractCombo ? (showComponentPrice ? formatBs(componentPrintedUnitBs) : '') : line.comboLineKey ? 'Incluido' : formatBs(unitPriceBs)}</td>
+          <td class="num">${plainContractCombo ? (showComponentPrice ? formatBs(componentPrintedTotalBs) : '') : line.comboLineKey ? 'Incluido' : formatBs(lineTotalBs)}</td>
           <td class="check">${movement?.delivered ? '<span class="rc-movement-mark">E</span>' : ''}</td>
           <td class="check">${movement?.returned ? `<span class="rc-movement-mark">DV${movement.returnedQty < movement.quantity ? `<small class="rc-movement-count">${movement.returnedQty}/${movement.quantity}</small>` : ''}</span>` : ''}</td>
           <td>${returnIssueSummary

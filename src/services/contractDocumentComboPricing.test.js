@@ -13,7 +13,7 @@ export const comboFixture = (discount = 0) => {
 };
 test('package price is separate from component quantities, including discounts', () => {
   for (const discount of [0, 10]) {
-    const html = buildContractDocumentHtml(comboFixture(discount));
+    const html = buildContractDocumentHtml({...comboFixture(discount), documentKind: 'quote'});
     assert.equal((html.match(/class="rc-combo-price-row"/g) || []).length, 1);
     const header = html.match(/<tr class="rc-combo-price-row">[\s\S]*?<\/tr>/)[0];
     assert.match(header, /MESITA \+ SILLA INFANTIL/);
@@ -26,4 +26,16 @@ test('package price is separate from component quantities, including discounts',
     assert.equal(chair.includes(discount ? '269,10' : '299,00'), false);
     assert.match(html, /ITEM SEPARADO/);
   }
+});
+
+// Quotes retain their current package presentation; only printed contracts change.
+test('only contract printing removes combo headers and puts the full price on one physical component',()=>{
+ for(const discount of [0,10]){
+  const fixture=comboFixture(discount);fixture.contract.items[0].observation='COMBO: MESITA + SILLA INFANTIL\nEntregar por la mañana';const before=structuredClone(fixture);
+  const html=buildContractDocumentHtml(fixture);
+  assert.doesNotMatch(html,/class="rc-combo-price-row"/);assert.doesNotMatch(html,/Precio por combo; componentes incluidos abajo/);
+  assert.doesNotMatch(html,/Combo: MESITA|COMBO: MESITA/);assert.match(html,/Entregar por la mañana/);
+  const chair=html.match(/<tr class="rc-cat-[^"]*">[\s\S]*?SILLA AMARILLA[\s\S]*?<\/tr>/)[0];assert.match(chair,/<td class="num">14<\/td>/);assert.ok(chair.includes(discount?'269,10':'299,00'));
+  assert.doesNotMatch(html,/>Incluido</);assert.match(html,/ITEM SEPARADO/);assert.deepEqual(fixture,before);
+ }
 });
