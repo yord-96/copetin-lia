@@ -1014,6 +1014,21 @@ router.post('/__copetin_db/contracts/:id/economic-ledger/repair-legacy-reset', a
       return;
     }
 
+    // Most reads do not need a repair. Avoid cloning and rewriting the entire
+    // database for this compatibility check after every economic operation.
+    const snapshot = await getStateSnapshot();
+    const requestedKey = normalizeEconomicContextKey(requestedId);
+    const candidates = (snapshot.state?.contracts ?? []).filter(entry => [
+      entry?.id, entry?.contractCode, entry?.number, entry?.orderCode, entry?.rentalId,
+    ].some(value => normalizeEconomicContextKey(value) === requestedKey));
+    const currentContract = candidates.find(entry => !entry?.deletedAt) ?? candidates[0];
+    if (!currentContract) return res.status(404).json({error: 'Contrato no encontrado para reparar el cuaderno economico.'});
+    if (!getLegacyResetRevivalRepair(currentContract).shouldRepair) {
+      res.set('Cache-Control', 'private, no-store');
+      return res.json({ok: true, repaired: false, removedLegacyRows: 0,
+        revision: snapshot.revision, version: snapshot.version, updatedAt: snapshot.updatedAt});
+    }
+
     let responseData = null;
     const result = await updateStateSnapshot((state) => {
       state.contracts = Array.isArray(state.contracts) ? state.contracts : [];
@@ -1042,7 +1057,7 @@ router.post('/__copetin_db/contracts/:id/economic-ledger/repair-legacy-reset', a
           contract: structuredClone(contract),
           removedLegacyRows: 0,
         };
-        return state;
+        return null;
       }
 
       const now = new Date().toISOString();
@@ -1081,7 +1096,7 @@ router.post('/__copetin_db/contracts/:id/economic-ledger/repair-legacy-reset', a
         removedLegacyRows: repair.legacyEntries.length,
       };
       return state;
-    });
+    }, undefined, {cloneCollections: ['contracts', 'systemAuditLog']});
 
     res.set('Cache-Control', 'private, no-store');
     res.json({

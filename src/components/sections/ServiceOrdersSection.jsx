@@ -1924,6 +1924,7 @@ function ServiceOrdersSection({
   const [editingServiceId, setEditingServiceId] = useState('');
   const [itemSearch, setItemSearch] = useState('');
   const [itemCategoryFilter, setItemCategoryFilter] = useState('all');
+  const economicModalSessionRef = useRef(0);
   const [catalogVisibleCount, setCatalogVisibleCount] = useState(CATALOG_PAGE_SIZE);
   const [catalogModalOpen, setCatalogModalOpen] = useState(false);
   const [activeScheduleDayId, setActiveScheduleDayId] = useState('');
@@ -9079,6 +9080,7 @@ th:nth-child(1),td:nth-child(1){width:3%}th:nth-child(2),td:nth-child(2){width:8
   };
 
   const handleOpenContractEconomics = async (contractRow) => {
+    const session = ++economicModalSessionRef.current;
     setGuaranteeRefundWarning('');
     setContractEconomicsError('');
     resetContractEconomicsCollectionDraft();
@@ -9092,22 +9094,25 @@ th:nth-child(1),td:nth-child(1){width:3%}th:nth-child(2),td:nth-child(2){width:8
     try {
       const identifier = contractRow?.id ?? contractRow?.contractCode ?? contractRow?.orderCode;
       const context = await api.contracts.getEconomicContext(identifier);
+      if (session !== economicModalSessionRef.current) return;
       setContractEconomicsTarget(context?.contract ?? contractRow);
       setContractEconomicsFullRental(context?.rental ?? null);
       setContractEconomicsContextMovements(
         Array.isArray(context?.cashMovements) ? context.cashMovements : [],
       );
     } catch (requestError) {
+      if (session !== economicModalSessionRef.current) return;
       setContractEconomicsError(
         requestError.message || 'No se pudo cargar el seguimiento economico completo.',
       );
       setContractEconomicsFullRental(null);
     } finally {
-      setIsLoadingContractEconomics(false);
+      if (session === economicModalSessionRef.current) setIsLoadingContractEconomics(false);
     }
   };
 
   const closeContractEconomics = () => {
+    economicModalSessionRef.current += 1;
     setReturnChargeEditIssue(null);
     setReturnChargeEditDraft({ damagedUnitChargeBs: '', missingUnitChargeBs: '' });
     setReturnChargeEditError('');
@@ -9752,6 +9757,7 @@ th:nth-child(1),td:nth-child(1){width:3%}th:nth-child(2),td:nth-child(2){width:8
   const saveContractEconomicLedgerRows = async (nextLedger, successMessage, options = {}) => {
     if (!contractEconomicsData || (isSavingContractEconomicsLedger && !options.force)) return null;
 
+    const session = economicModalSessionRef.current;
     setContractEconomicsError('');
     setIsSavingContractEconomicsLedger(true);
 
@@ -9807,6 +9813,7 @@ th:nth-child(1),td:nth-child(1){width:3%}th:nth-child(2),td:nth-child(2){width:8
         throw new Error('El servidor respondio sin devolver el contrato actualizado.');
       }
 
+      if (session !== economicModalSessionRef.current) return updated;
       const updatedLedger = Array.isArray(updated?.economicLedger)
         ? updated.economicLedger
         : normalizedNextLedger;
@@ -9830,7 +9837,8 @@ th:nth-child(1),td:nth-child(1){width:3%}th:nth-child(2),td:nth-child(2){width:8
       }
       setContractEconomicsTarget(updated);
       try {
-        const context = await api.contracts.getEconomicContext(updated.id);
+        const context = await api.contracts.getEconomicContext(updated.id, { repairLegacy: false });
+        if (session !== economicModalSessionRef.current) return updated;
         setContractEconomicsFullRental(context?.rental ?? null);
         setContractEconomicsContextMovements(context?.cashMovements ?? []);
         setRecentEconomicCashMovements(context?.cashMovements ?? []);
@@ -9845,13 +9853,13 @@ th:nth-child(1),td:nth-child(1){width:3%}th:nth-child(2),td:nth-child(2){width:8
       return updated;
     } catch (error) {
       console.error('[economic-ledger] Error al guardar', error);
-      setContractEconomicsError(
+      if (session === economicModalSessionRef.current) setContractEconomicsError(
         error.message
         || 'No se pudo guardar el seguimiento economico del contrato.',
       );
       return null;
     } finally {
-      setIsSavingContractEconomicsLedger(false);
+      if (session === economicModalSessionRef.current) setIsSavingContractEconomicsLedger(false);
     }
   };
 

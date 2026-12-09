@@ -3376,7 +3376,7 @@ const cancelContractOnServer = async (payload = {}) => {
   }
 };
 
-const fetchContractEconomicContext = async (identifier) => {
+const fetchContractEconomicContext = async (identifier, { repairLegacy = true } = {}) => {
   const requestedId = String(identifier ?? '').trim();
   if (!requestedId) {
     throw new Error('Debes indicar el contrato para abrir el seguimiento economico.');
@@ -3390,11 +3390,12 @@ const fetchContractEconomicContext = async (identifier) => {
   const controller = new AbortController();
   const timeoutId = setTimeout(() => controller.abort(), 15000);
   try {
-    try {
+    if (repairLegacy) try {
       const repairResponse = await fetch(
         getServerStateUrl(`/contracts/${encodeURIComponent(requestedId)}/economic-ledger/repair-legacy-reset`),
         {
           method: 'POST',
+          signal: controller.signal,
           cache: 'no-store',
           headers: getInternalHeaders({ 'Content-Type': 'application/json' }),
           body: JSON.stringify({}),
@@ -4138,7 +4139,7 @@ export const api = {
     list: () => callBridge('contracts', 'list', false),
     listHidden: () => callBridge('contracts', 'listHidden', false),
     ensureFull: (identifier, reason) => fetchFullServerContract(identifier, reason),
-    getEconomicContext: (identifier) => fetchContractEconomicContext(identifier),
+    getEconomicContext: (identifier, options) => fetchContractEconomicContext(identifier, options),
     create: async (payload) => {
       const created = await callBridge('contracts', 'create', true, payload);
       forgetFullRecordCache(fullContractCache, created);
