@@ -1,0 +1,5 @@
+﻿import test from'node:test';import assert from'node:assert/strict';import{buildItemCommitmentsReport,commitmentDates}from'./itemCommitmentsReport.js';
+test('commitment report prints all rows and keeps event separate from delivery and pickup',()=>{
+ const record={contractCode:'0715',orderCode:'OS-00534',customerName:'CLIENTE <UNO>',deliveryDate:'2026-12-11',pickupDate:'2026-12-13',eventDate:'2026-12-12',quantity:130,location:'HOTEL LA COLONIA',type:'orden'};
+ const html=buildItemCommitmentsReport({itemName:'SERVILLETA',stock:1181,reserved:1018,available:163,records:[record]});assert.match(html,/Entrega y recojo/);assert.match(html,/Fecha del evento/);assert.match(html,/Entrega: 11\/12\/2026<br>Recojo: 13\/12\/2026/);assert.match(html,/<td>12\/12\/2026<\/td>/);assert.match(html,/CLIENTE &lt;UNO&gt;/);assert.match(html,/130<\/td>/);assert.equal(commitmentDates({deliveryDate:'2026-12-11'}).event,'');assert.match(buildItemCommitmentsReport({records:[{deliveryDate:'2026-12-11'}]}),/Sin fecha/);
+});

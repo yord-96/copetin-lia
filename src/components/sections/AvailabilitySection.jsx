@@ -1,3 +1,5 @@
+import { buildItemCommitmentsReport, commitmentDates } from '../../utils/itemCommitmentsReport.js';
+import './AvailabilityCommitmentReport.css';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
@@ -418,16 +420,22 @@ function AvailabilitySection({
     [resultEntries, visibleResultCount],
   );
   const hiddenResultCount = Math.max(0, resultEntries.length - visibleResultEntries.length);
+  const commitmentReportData = useRef(null);
   const generateReport = async (type = 'products') => {
     if (reportPreview?.loading || moduleLoading) return;
     const controller = new AbortController();
     reportController.current = controller;
-    const kind = type === 'contracts' ? 'contracts' : 'products';
-    const fileName = kind === 'contracts' ? `Contratos-inventario-${contractReportDate}.pdf` : `Disponibilidad-${dateFrom}-${dateTo || dateFrom}.pdf`;
-    const title = kind === 'contracts' ? `Contratos e inventario del ${formatDate(contractReportDate)}` : `Disponibilidad del ${formatDate(dateFrom)} al ${formatDate(dateTo || dateFrom)}`;
+    const kind = type === 'commitments' ? 'commitments' : type === 'contracts' ? 'contracts' : 'products';
+    if (kind === 'commitments' && selectedCommitmentRow) {
+      commitmentReportData.current = {itemName:selectedCommitmentRow.item.name,stock:selectedCommitmentRow.totalStock,reserved:selectedCommitmentRow.hardReservedQty,available:selectedCommitmentRow.projectedAvailable,records:getItemCommitments(selectedCommitmentRow).map(record=>({...record,location:getRecordLocation(record,clientById)}))};
+      setSelectedCommitmentRow(null);
+    }
+    if (kind === 'commitments' && !commitmentReportData.current) return;
+    const fileName = kind === 'commitments' ? 'Inventario-comprometido.pdf' : kind === 'contracts' ? `Contratos-inventario-${contractReportDate}.pdf` : `Disponibilidad-${dateFrom}-${dateTo || dateFrom}.pdf`;
+    const title = kind === 'commitments' ? `Inventario comprometido · ${commitmentReportData.current.itemName}` : kind === 'contracts' ? `Contratos e inventario del ${formatDate(contractReportDate)}` : `Disponibilidad del ${formatDate(dateFrom)} al ${formatDate(dateTo || dateFrom)}`;
     setReportPreview({ loading: true, title, fileName, kind });
     try {
-      const html = kind === 'contracts' ? buildDailyContractStockHtml(await api.reports.contractStockDay(contractReportDate)) : buildAvailabilityReport({ entries: resultEntries, dateFrom, dateTo, clients, filters: [
+      const html = kind === 'commitments' ? buildItemCommitmentsReport(commitmentReportData.current) : kind === 'contracts' ? buildDailyContractStockHtml(await api.reports.contractStockDay(contractReportDate)) : buildAvailabilityReport({ entries: resultEntries, dateFrom, dateTo, clients, filters: [
         query && `Búsqueda: ${query}`,
         categoryFilter !== 'all' && `Categoría: ${categoryFilter}`,
         areaFilter !== 'all' && `Área: ${getInventoryAreaLabel(areaFilter)}`,
@@ -808,7 +816,7 @@ function AvailabilitySection({
       {reportPreview ? (
         <div className="orders-modal-backdrop document-preview-backdrop" style={{ zIndex: 4500 }}>
           <section className="orders-modal orders-preview-modal" role="dialog" aria-modal="true" aria-labelledby="availability-report-title">
-            <header className="orders-modal-head"><div><h3 id="availability-report-title">{reportPreview.title}</h3><p>{reportPreview.kind === 'contracts' ? 'Detalle por contrato: stock propio, comprometido, libre y subalquiladoras. Formato carta.' : 'Reporte detallado de los productos y filtros seleccionados. Formato carta.'}</p></div><button type="button" className="orders-modal-close" aria-label="Cerrar reporte" onClick={closeReport}><X /></button></header>
+            <header className="orders-modal-head"><div><h3 id="availability-report-title">{reportPreview.title}</h3><p>{reportPreview.kind === 'commitments' ? 'Tabla de contratos, entrega y recojo y fecha del evento. Formato carta horizontal.' : reportPreview.kind === 'contracts' ? 'Detalle por contrato: stock propio, comprometido, libre y subalquiladoras. Formato carta.' : 'Reporte detallado de los productos y filtros seleccionados. Formato carta.'}</p></div><button type="button" className="orders-modal-close" aria-label="Cerrar reporte" onClick={closeReport}><X /></button></header>
             <div className="orders-preview-body">
               {reportPreview.loading ? <p role="status" style={{ padding: '2rem' }}>Preparando reporte con todos los contratos...</p>
                 : reportPreview.error ? <div role="alert" style={{ padding: '2rem' }}><p>{reportPreview.error}</p><button type="button" className="primary-button" onClick={() => generateReport(reportPreview.kind)}>Reintentar</button></div>
@@ -823,7 +831,7 @@ function AvailabilitySection({
       {selectedCommitmentRow ? (
         <div className="availability-modal-backdrop" role="presentation" onMouseDown={() => setSelectedCommitmentRow(null)}>
           <section
-            className="availability-contracts-modal"
+            className="availability-contracts-modal availability-commitment-detail"
             role="dialog"
             aria-modal="true"
             aria-labelledby="availability-contracts-title"
@@ -837,10 +845,11 @@ function AvailabilitySection({
                   Stock {selectedCommitmentRow.totalStock} · Alquilado {selectedCommitmentRow.hardReservedQty} · Disponible {selectedCommitmentRow.projectedAvailable}
                 </p>
               </div>
-              <button type="button" aria-label="Cerrar" onClick={() => setSelectedCommitmentRow(null)}><X /></button>
+              <div className="availability-commitment-actions"><button type="button" className="primary-button" onClick={() => generateReport('commitments')}><Printer size={16} /> Imprimir tabla</button><button type="button" aria-label="Cerrar" onClick={() => setSelectedCommitmentRow(null)}><X /></button></div>
             </header>
             <div className="availability-contracts-modal-list">
               {selectedCommitments.map((record, index) => {
+                const dates = commitmentDates(record);
                 const code = record.contractCode || record.orderCode || record.quoteCode || record.code || 'Sin código';
                 const typeLabel = record.type === 'cotizacion' ? 'Cotización tentativa' : record.type === 'orden' ? 'Orden confirmada' : 'Contrato';
                 return (
@@ -851,7 +860,8 @@ function AvailabilitySection({
                       {record.orderCode && record.contractCode ? <span>Orden {record.orderCode}</span> : null}
                     </div>
                     <div><small>Cliente</small><strong>{record.customerName || 'Sin cliente'}</strong><span>{record.eventType || 'Evento no especificado'}</span></div>
-                    <div><small>Periodo</small><strong>{formatDate(record.deliveryDate || record.rentalDate || record.eventDate || record.startDate)}</strong><span>hasta {formatDate(record.pickupDate || record.dueDate || record.endDate || record.deliveryDate || record.eventDate)}</span></div>
+                    <div><small>Entrega y recojo</small><strong>{formatDate(dates.delivery)}</strong><span>hasta {formatDate(dates.pickup)}</span></div>
+                    <div><small>Fecha del evento</small><strong>{formatDate(dates.event)}</strong></div>
                     <div><small>Lugar</small><strong>{getRecordLocation(record, clientById)}</strong><span>{record.city || 'Sin ciudad registrada'}</span></div>
                     <div className="availability-contracts-modal-qty"><small>Alquilado</small><strong>{record.quantity || 0}</strong></div>
                   </article>
