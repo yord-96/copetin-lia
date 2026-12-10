@@ -225,3 +225,4 @@
   .public-quote-page .public-quote-phone-list a,
   .public-quote-page .public-quote-home { min-height: 2.75rem; font-size: .85rem; }
 }
+.public-quote-page .public-quote-date-note.is-blocked{background:#fff4e5;border:1px solid #d99a42;color:#783e0d}.public-quote-page .public-quote-date-note.is-blocked strong{color:#783e0d}.public-quote-page .public-quote-date-note.is-blocked span{color:#653d1c}.public-quote-page .public-quote-actions button:disabled{opacity:.55;cursor:not-allowed}

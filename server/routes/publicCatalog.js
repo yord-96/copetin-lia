@@ -1,3 +1,4 @@
+import { PUBLIC_DECEMBER_QUOTE_MESSAGE, isPublicQuoteDateBlocked } from '../../shared/publicQuoteDatePolicy.js';
 import { Router } from 'express';
 import crypto from 'node:crypto';
 import rateLimit from 'express-rate-limit';
@@ -270,6 +271,10 @@ router.get(['/api/public/availability', '/__copetin_db/public/availability'], as
       res.status(400).json({ error: 'Selecciona una fecha válida para consultar disponibilidad.' });
       return;
     }
+    if (isPublicQuoteDateBlocked(eventDate)) {
+      res.status(422).json({ error: PUBLIC_DECEMBER_QUOTE_MESSAGE, code: 'PUBLIC_DECEMBER_QUOTES_CLOSED' });
+      return;
+    }
     const snapshot = await getStateSnapshot();
     const state = snapshot?.state ?? {};
     res.set('Cache-Control', 'private, no-store');
@@ -309,6 +314,10 @@ router.post(['/api/public/quotes', '/__copetin_db/public/quotes'], publicQuoteLi
     }
     if (!isValidDateKey(eventDate) || eventDate < dateKeyInBolivia()) {
       res.status(400).json({ error: 'Selecciona una fecha de evento válida.' });
+      return;
+    }
+    if (isPublicQuoteDateBlocked(eventDate)) {
+      res.status(422).json({ error: PUBLIC_DECEMBER_QUOTE_MESSAGE, code: 'PUBLIC_DECEMBER_QUOTES_CLOSED' });
       return;
     }
     if (!requestedLines.length) {

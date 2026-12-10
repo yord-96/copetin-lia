@@ -1,3 +1,4 @@
+import { PUBLIC_DECEMBER_QUOTE_MESSAGE, isPublicQuoteDateBlocked } from '../../../shared/publicQuoteDatePolicy.js';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import './public-quote-mobile.css';
 import {
@@ -97,6 +98,7 @@ export default function PublicQuoteBuilder() {
   const [result, setResult] = useState(null);
   const [cartOpen, setCartOpen] = useState(false);
   const [previewItem, setPreviewItem] = useState(null);
+  const dateBlocked = isPublicQuoteDateBlocked(form.eventDate);
   const cartRef = useRef(null);
   const errorRef = useRef(null);
 
@@ -159,7 +161,8 @@ export default function PublicQuoteBuilder() {
   }, []);
 
   useEffect(() => {
-    if (!form.eventDate) {
+    if (!form.eventDate || isPublicQuoteDateBlocked(form.eventDate)) {
+      setChecking(false);
       setAvailability(new Map());
       return undefined;
     }
@@ -173,6 +176,7 @@ export default function PublicQuoteBuilder() {
       .then(async (response) => {
         const payload = await readJsonResponse(response, 'No se pudo consultar la disponibilidad del catálogo.');
         if (!response.ok) throw new Error(payload.error || 'No se pudo consultar la disponibilidad.');
+        if (controller.signal.aborted) return;
         setAvailability(new Map((payload.items ?? []).map((entry) => [String(entry.itemId), entry])));
         if (Array.isArray(payload.contactPhones)) {
           setCatalog((current) => ({ ...current, contactPhones: payload.contactPhones }));
@@ -181,7 +185,7 @@ export default function PublicQuoteBuilder() {
       .catch((loadError) => {
         if (loadError.name !== 'AbortError') setError(loadError.message);
       })
-      .finally(() => setChecking(false));
+      .finally(() => { if (!controller.signal.aborted) setChecking(false); });
     return () => controller.abort();
   }, [form.eventDate, form.eventTime]);
 
@@ -220,6 +224,7 @@ export default function PublicQuoteBuilder() {
 
   const continueFromDetails = () => {
     setError('');
+    if (dateBlocked) return setError(PUBLIC_DECEMBER_QUOTE_MESSAGE);
     if (form.customerName.trim().length < 3) return setError('Escribe tu nombre completo.');
     if (String(form.customerPhone).replace(/\D/g, '').length < 8) return setError('Escribe un número de celular válido.');
     if (!form.eventDate || form.eventDate < todayKey()) return setError('Selecciona una fecha válida para tu evento.');
@@ -227,6 +232,7 @@ export default function PublicQuoteBuilder() {
   };
 
   const submitQuote = async () => {
+    if (dateBlocked) { setStep(1); setError(PUBLIC_DECEMBER_QUOTE_MESSAGE); return; }
     setSubmitting(true);
     setError('');
     try {
@@ -289,12 +295,12 @@ export default function PublicQuoteBuilder() {
             <label className="wide"><span>Nombre completo *</span><input value={form.customerName} onChange={(event) => setField('customerName', event.target.value)} placeholder="¿A nombre de quién cotizamos?" autoComplete="name" /></label>
             <label><span>Celular / WhatsApp *</span><input value={form.customerPhone} onChange={(event) => setField('customerPhone', event.target.value)} placeholder="Ej. 67402818" inputMode="tel" autoComplete="tel" /></label>
             <label><span>Tipo de evento</span><select value={form.eventType} onChange={(event) => setField('eventType', event.target.value)}><option>Social</option><option>Boda</option><option>Cumpleaños</option><option>Corporativo</option><option>Graduación</option><option>Otro</option></select></label>
-            <label className="public-quote-date-field"><span>Fecha del evento *</span><input type="date" min={todayKey()} value={form.eventDate} onChange={(event) => setField('eventDate', event.target.value)} /></label>
+            <label className="public-quote-date-field"><span>Fecha del evento *</span><input type="date" min={todayKey()} aria-invalid={dateBlocked || undefined} aria-describedby={dateBlocked ? 'public-quote-december-notice' : undefined} value={form.eventDate} onChange={(event) => setField('eventDate', event.target.value)} /></label>
             <label className="public-quote-time-field"><span>Hora aproximada</span><input type="time" value={form.eventTime} onChange={(event) => setField('eventTime', event.target.value)} /></label>
             <label className="wide"><span>Lugar o zona del evento</span><input value={form.address} onChange={(event) => setField('address', event.target.value)} placeholder="Salón, dirección o zona (puedes confirmarla después)" /></label>
           </div>
-          <div className="public-quote-date-note"><CalendarDays size={22} /><div><strong>{checking ? 'Calculando ocupación…' : form.eventDate ? 'Fecha lista para cotizar' : 'La fecha hace la diferencia'}</strong><span>Las cantidades disponibles se calculan según las reservas confirmadas para ese día. Otras cotizaciones se muestran como solicitudes y no bloquean inventario.</span></div></div>
-          <div className="public-quote-actions"><a href="/catalogo">Cancelar</a><button type="button" onClick={continueFromDetails}>Buscar productos <ArrowRight size={18} /></button></div>
+          <div className={`public-quote-date-note${dateBlocked ? ' is-blocked' : ''}`} id={dateBlocked ? 'public-quote-december-notice' : undefined} role={dateBlocked ? 'alert' : undefined}><CalendarDays size={22} /><div><strong>{dateBlocked ? 'Cotizaciones de diciembre en oficina' : checking ? 'Calculando ocupación…' : form.eventDate ? 'Fecha lista para cotizar' : 'La fecha hace la diferencia'}</strong><span>{dateBlocked ? PUBLIC_DECEMBER_QUOTE_MESSAGE : 'Las cantidades disponibles se calculan según las reservas confirmadas para ese día. Otras cotizaciones se muestran como solicitudes y no bloquean inventario.'}</span></div></div>
+          <div className="public-quote-actions"><a href="/catalogo">Cancelar</a><button type="button" onClick={continueFromDetails} disabled={dateBlocked}>Buscar productos <ArrowRight size={18} /></button></div>
         </section>
       ) : null}
 
