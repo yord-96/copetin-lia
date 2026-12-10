@@ -8,6 +8,48 @@ const isCommercialDepositReceipt = row => ['ingreso_alquiler', 'cobro_saldo_alqu
   && !['damage', 'guarantee', 'extra'].includes(row.collectionTarget)
   && !['contract_damage_collection', 'contract_extra_collection', 'guarantee_refund'].includes(row.accountingTag);
 
+// Reuse the lookup while the immutable React movement array is unchanged.
+// Keep unlinked legacy receipts as candidates: the authoritative matcher below
+// still decides whether their explicit text belongs to this contract.
+const paymentMovementIndexes = new WeakMap();
+const paymentReference = value => String(value ?? '').trim().toLowerCase();
+export function selectContractPaymentMovements(contract, rental, movements) {
+  let index = paymentMovementIndexes.get(movements);
+  if (!index || index.length !== movements.length) {
+    index = { length: movements.length, references: new Map(), ids: new Map(), receipts: new Map(), replacements: new Map(), loose: [] };
+    const append = (map, key, position) => {
+      const normalized = paymentReference(key);
+      if (!normalized) return;
+      if (!map.has(normalized)) map.set(normalized, []);
+      map.get(normalized).push(position);
+    };
+    movements.forEach((row, position) => {
+      const references = [row.linkedContractId, row.contractId, row.linkedRentalId, row.rentalId,
+        row.sourceId, row.linkedOrderCode, row.orderCode, row.contractCode, row.reference];
+      references.forEach(key => append(index.references, key, position));
+      if (!references.some(key => paymentReference(key))) index.loose.push(position);
+      append(index.ids, row.id, position);
+      append(index.receipts, row.receiptCode, position);
+      append(index.replacements, row.replacementOfMovementId, position);
+    });
+    paymentMovementIndexes.set(movements, index);
+  }
+  const positions = new Set(index.loose);
+  const include = (map, key) => (map.get(paymentReference(key)) ?? []).forEach(position => positions.add(position));
+  [contract?.id, contract?.contractCode, rental?.id, rental?.orderCode].forEach(key => include(index.references, key));
+  for (const row of contract?.economicLedger ?? []) {
+    include(index.ids, row.cashMovementId);
+    include(index.receipts, row.cashReceiptCode);
+    include(index.replacements, row.cashMovementId);
+  }
+  for (const position of [...positions]) {
+    const row = movements[position];
+    include(index.ids, row.replacedByMovementId);
+    include(index.replacements, row.id);
+  }
+  return [...positions].sort((a, b) => a - b).map(position => movements[position]);
+}
+
 // Receipt amounts are authoritative when a ledger line still carries an old edit.
 export function reconcileContractDocumentPayments(contract, rental, movements = []) {
   const ledger = (contract?.economicLedger ?? []).filter(row => !row.deletedAt).map(row => ({...row}));

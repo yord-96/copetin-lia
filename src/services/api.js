@@ -4979,12 +4979,23 @@ export const api = {
       }
       const movementId = String(payload?.movementId ?? payload?.id ?? '').trim();
       if (!movementId) throw new Error('Debes indicar el movimiento de caja para imprimir.');
-      const response = await fetch(getServerStateUrl(`/accounting/receipt-context/${encodeURIComponent(movementId)}`), {
-        cache: 'no-store', headers: getInternalHeaders(),
-      });
-      if (!response.ok) throw await createServerStateError(response, 'No se pudo consultar el recibo.');
-      const receiptContext = await response.json();
-      return getBridge().printer.printCashMovementReceipt({ ...payload, receiptContext });
+      const controller = new AbortController();
+      const timeoutId = setTimeout(() => controller.abort(), 15000);
+      try {
+        const response = await fetch(getServerStateUrl(`/accounting/receipt-context/${encodeURIComponent(movementId)}`), {
+          cache: 'no-store', headers: getInternalHeaders(), signal: controller.signal,
+        });
+        if (!response.ok) throw await createServerStateError(response, 'No se pudo consultar el recibo.');
+        const receiptContext = await response.json();
+        return await getBridge().printer.printCashMovementReceipt({ ...payload, receiptContext });
+      } catch (error) {
+        if (error?.name === 'AbortError') {
+          throw new Error('El servidor tardo demasiado en cargar el recibo. El pago registrado se conserva; vuelve a abrir su recibo sin registrar otro cobro.');
+        }
+        throw error;
+      } finally {
+        clearTimeout(timeoutId);
+      }
     },
     printContract: (payload) => callBridge('printer', 'printContract', false, payload),
     printInventoryOrder: (payload) => callBridge('printer', 'printInventoryOrder', false, payload),

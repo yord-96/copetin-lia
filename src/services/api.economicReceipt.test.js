@@ -22,3 +22,21 @@ test('guarantee application receipt prints without global state synchronization'
     assert.equal(state.cashMovements.length, 0, 'printing does not create cash income');
   } finally { globalThis.window = originalWindow; globalThis.fetch = originalFetch; }
 });
+
+test('server receipt lookup is scoped and an aborted print does not retry or create a payment', async () => {
+  const originalWindow=globalThis.window, originalFetch=globalThis.fetch;
+  globalThis.window={location:{hostname:'tucopetin.test',protocol:'https:'},localStorage:{getItem:()=>null,setItem:()=>{},removeItem:()=>{}}};
+  const calls=[];
+  globalThis.fetch=async (url, options)=>{
+    calls.push({url,options});
+    assert.ok(options.signal instanceof AbortSignal);
+    throw new DOMException('Aborted','AbortError');
+  };
+  try {
+    const {api}=await import('./api.js');
+    await assert.rejects(api.printer.printCashMovementReceipt({movementId:'receipt-1'}),/El pago registrado se conserva/);
+    assert.equal(calls.length,1);
+    assert.match(calls[0].url,/receipt-context\/receipt-1$/);
+    assert.equal(calls[0].options.method,undefined);
+  } finally { globalThis.window=originalWindow; globalThis.fetch=originalFetch; }
+});

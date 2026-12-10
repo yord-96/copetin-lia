@@ -63,7 +63,7 @@ import { getProductImageSrc } from '../../utils/productImage';
 import { isInventoryCatalogItemActive } from '../../utils/inventoryCatalogVisibility';
 import { calculateReceivableBreakdown, getConfirmedContractLedgerPaidBs } from '../../utils/receivables';
 import { cashMovementMatchesContractReferences } from '../../utils/contractCashLinks';
-import { reconcileContractDocumentPayments } from '../../utils/contractDocumentPayments';
+import { reconcileContractDocumentPayments, selectContractPaymentMovements } from '../../utils/contractDocumentPayments';
 import { getEconomicCommercialCashAmount } from '../../utils/commercialCashAmount.js';
 import { applyOrderTableControls } from '../../utils/orderTableControls';
 import { getActiveEconomicLedger, resolveGuaranteeReceivedBs, calculateGuaranteeSettlement, getGuaranteeLedgerEvidence } from '../../utils/guaranteeSettlement';
@@ -2627,12 +2627,22 @@ function ServiceOrdersSection({
 
   const effectiveCashMovements = useMemo(() => {
     const byId = new Map();
-    [...cashMovements, ...contractEconomicsContextMovements, ...recentEconomicCashMovements].forEach((movement) => {
+    [...cashMovements, ...recentEconomicCashMovements].forEach((movement) => {
       const key = String(movement?.id ?? movement?.receiptCode ?? '').trim();
       if (key) byId.set(key, movement);
     });
     return [...byId.values()];
-  }, [cashMovements, contractEconomicsContextMovements, recentEconomicCashMovements]);
+  }, [cashMovements, recentEconomicCashMovements]);
+
+  // Loading one contract must not invalidate every row in the background list.
+  const economicModalCashMovements = useMemo(() => {
+    const byId = new Map();
+    [...effectiveCashMovements, ...contractEconomicsContextMovements].forEach(movement => {
+      const key = String(movement?.id ?? movement?.receiptCode ?? '').trim();
+      if (key) byId.set(key, movement);
+    });
+    return [...byId.values()];
+  }, [effectiveCashMovements, contractEconomicsContextMovements]);
 
   const returnedGuaranteeAmountsByReference = useMemo(() => {
     const amountsByReference = new Map();
@@ -2957,7 +2967,7 @@ function ServiceOrdersSection({
       );
       const canonicalLedgerPaidBs = getConfirmedContractLedgerPaidBs(contract, rowChargeTargetBs);
       const reconciledPayments = reconcileContractDocumentPayments(contract, linkedRental,
-        effectiveCashMovements);
+        selectContractPaymentMovements(contract, linkedRental, effectiveCashMovements));
       const cashPaidOnAccountBs = Math.max(
         0,
         Number(collectionRegisteredBs.toFixed(2)),
@@ -3574,7 +3584,7 @@ th:nth-child(1),td:nth-child(1){width:3%}th:nth-child(2),td:nth-child(2){width:8
       ).getTime(),
     };
 
-    const linkedMovements = effectiveCashMovements
+    const linkedMovements = economicModalCashMovements
       .filter((movement) => cashMovementMatchesContractReferences(movement, cashReferences))
       .sort((a, b) => new Date(b.createdAt ?? 0) - new Date(a.createdAt ?? 0));
 
@@ -4531,7 +4541,7 @@ th:nth-child(1),td:nth-child(1){width:3%}th:nth-child(2),td:nth-child(2){width:8
           ? 'Liquidacion con cargos'
           : 'Sin saldo pendiente',
     };
-  }, [activeEconomicResetLedger, effectiveCashMovements, contractEconomicsFullRental, contractEconomicsTarget, contracts, economicResetLedgerByContract, formatBs, orderRowsWithMeta, rentals]);
+  }, [activeEconomicResetLedger, economicModalCashMovements, contractEconomicsFullRental, contractEconomicsTarget, contracts, economicResetLedgerByContract, formatBs, orderRowsWithMeta, rentals]);
 
   const contractGuaranteeCommercialPlan = useMemo(() => buildGuaranteeApplicationPlan({
     availableGuaranteeBs: contractEconomicsData?.guaranteeRefundAvailableBs,
