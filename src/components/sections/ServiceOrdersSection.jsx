@@ -17546,7 +17546,7 @@ th:nth-child(1),td:nth-child(1){width:3%}th:nth-child(2),td:nth-child(2){width:8
                                   <label className="orders-line-field orders-line-discount">
                                     <span>Descuento del combo</span>
                                     <select value={String(comboPriceLine?.discountPercent ?? 0)} onChange={event => setDraftItemDiscountPercent(comboPriceLine.lineKey, event.target.value)}>
-                                      {[0, 5, 10, 15, 20, 25, 30, 40, 50, 60, 70, 75].map(percent => <option key={percent} value={percent}>{percent}%</option>)}
+                                      {[0, 5, 7, 10, 15, 20, 25, 30, 40, 50, 60, 70, 75].map(percent => <option key={percent} value={percent}>{percent}%</option>)}
                                     </select>
                                   </label>
                                   <em aria-label="Subtotal del combo">{formatBs(comboGroupTotalBs)}</em>
@@ -17817,7 +17817,7 @@ th:nth-child(1),td:nth-child(1){width:3%}th:nth-child(2),td:nth-child(2){width:8
                                 onChange={(event) => setDraftItemDiscountPercent(line.lineKey, event.target.value)}
                                 disabled={isCourtesyLine}
                               >
-                                {[0, 5, 10, 15, 20, 25, 30, 40, 50, 60, 70, 75].map((percent) => (
+                                {[0, 5, 7, 10, 15, 20, 25, 30, 40, 50, 60, 70, 75].map((percent) => (
                                   <option key={percent} value={percent}>{percent}%</option>
                                 ))}
                               </select>
@@ -18202,7 +18202,7 @@ th:nth-child(1),td:nth-child(1){width:3%}th:nth-child(2),td:nth-child(2){width:8
                               value={String(draft.discountPercent ?? 0)}
                               onChange={(event) => setDraftField('discountPercent', event.target.value)}
                             >
-                              {[0, 5, 10, 15, 20, 25, 30, 40, 50, 60, 70, 75].map((percent) => (
+                              {[0, 5, 7, 10, 15, 20, 25, 30, 40, 50, 60, 70, 75].map((percent) => (
                                 <option key={percent} value={percent}>{percent}%</option>
                               ))}
                             </select>
