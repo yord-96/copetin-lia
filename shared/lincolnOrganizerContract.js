@@ -1,10 +1,12 @@
+import { lincolnEventDays } from './lincolnEventDays.js';
 import { lincolnBaseDiscount } from './lincolnDiscount.js';
 export const organizerRates = [{ capacity: 150, amountBs: 7000 }, { capacity: 200, amountBs: 8000 }, { capacity: 250, amountBs: 9000 }, { capacity: 300, amountBs: 10000 }];
 const number = (value) => Math.max(0, Number.isFinite(Number(value)) ? Number(value) : 0);
 const money = (value) => Math.round(number(value) * 100) / 100;
 export const suggestedOrganizerRate = (guests) => organizerRates.find((rate) => number(guests) > 0 && number(guests) <= rate.capacity)?.amountBs ?? null;
 export const organizerEventDays = (event) => (event?.contractType || event?.contractDocumentSnapshot?.contractType) === 'organizer' && (event.organizerDays || event.contractDocumentSnapshot?.organizerDays)?.length
-  ? (event.organizerDays || event.contractDocumentSnapshot.organizerDays).map(day => ({ ...event, eventDate: day.date, roomId: day.roomId, roomName: day.roomName, guestCount: day.guestCount, organizerDayId: day.id })) : [event];
+  ? (event.organizerDays || event.contractDocumentSnapshot.organizerDays).map(day => ({ ...event, eventDate: day.date, roomId: day.roomId, roomName: day.roomName, guestCount: day.guestCount, organizerDayId: day.id })) : lincolnEventDays(event).length
+    ? lincolnEventDays(event).map(day => ({ ...event, eventDate:day.eventDate, startTime:day.startTime, durationHours:day.durationHours, roomId:day.roomId, roomName:day.roomName, guestCount:day.guestCount, eventDayId:day.id })) : [event];
 export const organizerTotals = (draft) => {
   const days = Array.isArray(draft.organizerDays) ? draft.organizerDays : [];
   const baseBs = money(days.reduce((sum, day) => sum + number(day.amountBs), 0));

@@ -1,3 +1,4 @@
+import { organizerEventDays } from '../../../shared/lincolnOrganizerContract.js';
 import { getLincolnStateSnapshot } from '../../storage/lincolnStateStore.js';
 
 const asText = (value) => String(value ?? '').trim();
@@ -145,6 +146,7 @@ export const getLincolnCommercialOverview = async ({ query = '', status = 'all',
       clientPhone: event.clientPhone ?? '',
       eventType: event.eventType ?? '',
       eventDate: event.eventDate ?? '',
+      eventDates: organizerEventDays(event).map(day=>day.eventDate),
       startTime: event.startTime ?? '',
       roomName: event.roomName ?? '',
       guestCount: Number(event.guestCount ?? 0),
@@ -176,8 +178,7 @@ export const getLincolnCommercialOverview = async ({ query = '', status = 'all',
         else if (normalizedStatus === 'formalization' && !row.readyToContract) return false;
         else if (!['reservations', 'contracts', 'formalization'].includes(normalizedStatus) && normalize(row.status) !== normalizedStatus) return false;
       }
-      if (from && asText(row.eventDate) < asText(from)) return false;
-      if (to && asText(row.eventDate) > asText(to)) return false;
+      if ((from || to) && !(row.eventDates || [row.eventDate]).some(date => (!from || asText(date) >= asText(from)) && (!to || asText(date) <= asText(to)))) return false;
       return true;
     })
     .sort((a, b) => {

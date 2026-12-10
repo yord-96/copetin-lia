@@ -1,3 +1,4 @@
+import { lincolnEventDays, lincolnMultiDayTotals, lincolnPackageDayTotals } from '../../../shared/lincolnEventDays.js';
 import { lincolnContractors } from '../../../shared/lincolnContractors.js';
 import { lincolnBaseDiscount, lincolnDiscountLabel } from '../../../shared/lincolnDiscount.js';
 import { organizerTotals, organizerClauses } from '../../../shared/lincolnOrganizerContract.js';
@@ -79,11 +80,11 @@ const normalizeDocumentPayments = (rows, serviceTotalBs) => {
 
 const defaultClauses = (doc) => {
   if (doc.contractType === 'organizer') return organizerClauses(doc);
-  const groupLabel = doc.pricingGroups.map((group) => `${group.name}: ${money(group.pricePerPersonBs)} por persona`).join('; ');
+  const groupLabel = doc.eventDays?.length > 1 ? '' : doc.pricingGroups.map((group) => `${group.name}: ${money(group.pricePerPersonBs)} por persona`).join('; ');
   return [
-    `Centro de Eventos LINCOLN prestará el servicio de atención para el evento ${text(doc.eventType) || 'programado'}, a realizarse el ${dateLong(doc.eventDate)} en ${text(doc.roomName) || 'el salón acordado'}.`,
+    `Centro de Eventos LINCOLN prestará el servicio de atención para el evento ${text(doc.eventType) || 'programado'}, a realizarse el ${doc.eventDays?.length > 1 ? doc.eventDays.map(day => dateLong(day.eventDate)).join(', ') : dateLong(doc.eventDate)} en ${text(doc.roomName) || 'el salón acordado'}.`,
     'Los servicios incluidos se encuentran detallados en la hoja de costos y servicios, que forma parte integrante e indivisible del presente contrato.',
-    `El costo del servicio se determina para ${number(doc.guestCount)} invitados${groupLabel ? `, bajo la siguiente composición: ${groupLabel}` : ''}. Los importes pactados quedan congelados para este contrato, salvo cambios solicitados por escrito.`,
+    doc.eventDays?.length > 1 ? 'El costo del servicio corresponde a las cantidades e importes acordados en la hoja de costos y servicios. Los importes pactados quedan congelados para este contrato, salvo cambios solicitados por escrito.' : `El costo del servicio se determina para ${number(doc.guestCount)} invitados${groupLabel ? `, bajo la siguiente composición: ${groupLabel}` : ''}. Los importes pactados quedan congelados para este contrato, salvo cambios solicitados por escrito.`,
     `Los contratantes reconocen como anticipo y pagos a cuenta la suma de ${money(doc.advanceBs)}. El saldo deberá ser cancelado ${number(doc.balanceDueDays) || 7} días antes del evento, salvo acuerdo escrito diferente.`,
     'En caso de suspensión por decisión de los contratantes, se aplicarán las condiciones de devolución o penalidad expresamente acordadas. Toda modificación o reprogramación deberá constar por escrito.',
     `Los contratantes se obligan a resarcir los daños ocasionados por ellos o sus invitados en instalaciones, mobiliario, mantelería, vajilla, cristalería y demás bienes. La garantía separada es de ${money(doc.guaranteeBs)} y al momento de emitir este contrato figura como ${doc.guaranteeStatus === 'paid' ? 'PAGADA' : 'PENDIENTE DE PAGO'}. Será devuelta cuando corresponda, previa verificación de obligaciones pendientes.`,
@@ -129,12 +130,18 @@ export const normalizeLincolnContractDocument = (event) => {
   const extras = Array.isArray(snapshot.extras) ? snapshot.extras.filter((line) => line?.selected) : [];
   const fallbackGuestCount = number(snapshot.guestCount ?? event?.guestCount);
   const isOrganizer = (snapshot.contractType || event?.contractType) === 'organizer';
+  const eventDays = isOrganizer ? [] : lincolnEventDays({eventDays:snapshot.eventDays ?? event?.eventDays}).map(day => ({...day,
+    pricingGroups:(day.pricingGroups ?? []).filter(group => group.selected !== false && number(group.guestCount) > 0),
+    services:selectedLincolnContractServices(day.services ?? [],(day.pricingGroups ?? []).filter(group => group.selected !== false && number(group.guestCount) > 0)),
+    extras:(day.extras ?? []).filter(line => line.selected),
+  }));
+  const dailyTotals = eventDays.length > 1 ? lincolnMultiDayTotals({...snapshot,eventDays}) : null;
   const organizerDays = snapshot.organizerDays || event?.organizerDays || [];
   const rentalTotals = isOrganizer ? organizerTotals({ ...snapshot, organizerDays, extras }) : null;
   const pricingGroups = normalizePricingGroups({ snapshot, selectedVariant, event, guestCount: fallbackGuestCount });
-  const guestCount = rentalTotals?.guestCount ?? (pricingGroups.reduce((sum, group) => sum + number(group.guestCount), 0) || fallbackGuestCount);
-  const grossBaseBs = rentalTotals?.baseBs ?? pricingGroups.reduce((sum, group) => sum + number(group.guestCount) * number(group.pricePerPersonBs), 0);
-  const extrasBs = rentalTotals?.extrasBs ?? extras.reduce((total, line) => {
+  const guestCount = dailyTotals?.guestCount ?? rentalTotals?.guestCount ?? (pricingGroups.reduce((sum, group) => sum + number(group.guestCount), 0) || fallbackGuestCount);
+  const grossBaseBs = dailyTotals?.baseBs ?? rentalTotals?.baseBs ?? pricingGroups.reduce((sum, group) => sum + number(group.guestCount) * number(group.pricePerPersonBs), 0);
+  const extrasBs = dailyTotals?.extrasBs ?? rentalTotals?.extrasBs ?? extras.reduce((total, line) => {
     const quantity = line.custom ? number(line.quantity ?? 1) : Math.max(1, number(line?.quantity) || 1);
     const assignedIds = Array.isArray(line?.variantIds) ? line.variantIds.map(text) : [];
     const applicableGuestCount = assignedIds.length
@@ -145,7 +152,7 @@ export const normalizeLincolnContractDocument = (event) => {
       : number(line?.unitCostBs) * quantity);
   }, 0);
   const discount = lincolnBaseDiscount(snapshot, grossBaseBs);
-  const { discountBs } = discount;
+  const discountBs = dailyTotals?.discountBs ?? discount.discountBs;
   const totalBs = roundMoney(Math.max(0, grossBaseBs + extrasBs - discountBs));
   const snapshotAdvanceBs = number(snapshot.advanceBs ?? event?.reservationPaymentBs)
     + (snapshot.advanceBs == null ? number(event?.accountPaymentBs) : 0);
@@ -164,7 +171,7 @@ export const normalizeLincolnContractDocument = (event) => {
   const guaranteeStatus = guaranteeBs > 0 && guaranteePendingBs <= 0.009 ? 'paid' : 'due';
   const totalPendingBs = roundMoney(balanceBs + guaranteePendingBs);
   const doc = {
-    ...snapshot, contractType: isOrganizer ? 'organizer' : 'standard', organizerDays,
+    ...snapshot, contractType: isOrganizer ? 'organizer' : 'standard', organizerDays, eventDays,
     contractCode: text(event?.contractCode || snapshot.contractCode || event?.code),
     contractDate: snapshot.contractDate || event?.contractedAt || event?.createdAt,
     contractor1Name: snapshot.contractor1Name || event?.contractor1Name || event?.clientName,
@@ -178,7 +185,7 @@ export const normalizeLincolnContractDocument = (event) => {
     eventDate: snapshot.eventDate || event?.eventDate,
     startTime: snapshot.startTime || event?.startTime,
     durationHours: number(snapshot.durationHours ?? event?.durationHours ?? 8),
-    roomName: snapshot.roomName || event?.roomName,
+    roomName: eventDays.length > 1 ? [...new Set(eventDays.map(day=>day.roomName))].join(' / ') : snapshot.roomName || event?.roomName,
     guestCount,
     packageName: snapshot.packageName || event?.packageName || packageSnapshot.templateName,
     packageVariantName: snapshot.packageVariantName || event?.packageVariantName || selectedVariant.name,
@@ -207,11 +214,32 @@ const serviceApplies = (line, group) => {
   const ids = Array.isArray(line?.variantIds) ? line.variantIds.map(text) : [];
   return !ids.length || ids.includes(text(group?.variantId));
 };
+const buildEventDayAnnex = day => {
+  const groups = day.pricingGroups;
+  const totals = lincolnPackageDayTotals(day);
+  const included = selectedLincolnContractServices(day.services,groups);
+  const rows = included.map(line => `<tr><td>${escapeHtml(line.description || line.name)}</td>${groups.map(group => `<td class="check">${serviceApplies(line,group) ? '&#10003;' : ''}</td>`).join('')}</tr>`).join('');
+  const extras = day.extras.map(line => {
+    const applicable = groups.filter(group => serviceApplies(line,group)).reduce((sum,group)=>sum+number(group.guestCount),0);
+    const quantity = number(line.quantity ?? 1) * (line.costMode === 'per_person' ? applicable : 1);
+    return `<tr><td>${escapeHtml(line.description)}</td><td>${escapeHtml(quantity)}</td><td>${escapeHtml(money(line.unitCostBs))}</td><td>${escapeHtml(money(quantity * number(line.unitCostBs)))}</td></tr>`;
+  }).join('');
+  return `<section class="event-day-costs"><h3>${dateLabel(day.eventDate)} · ${escapeHtml(day.packageName)}</h3><p>${escapeHtml(day.roomName)} · ${escapeHtml(day.startTime || 'Hora por definir')} · ${escapeHtml(day.durationHours)} h</p>
+  <table class="matrix"><thead><tr><th>Servicios incluidos</th>${groups.map(group=>`<th>${escapeHtml(group.name)}</th>`).join('')}</tr></thead><tbody>${rows}
+  <tr class="cost"><td>COSTO POR PERSONA</td>${groups.map(group=>`<td>${escapeHtml(money(group.pricePerPersonBs))}</td>`).join('')}</tr>
+  <tr class="cost"><td>INVITADOS</td>${groups.map(group=>`<td>${escapeHtml(group.guestCount)}</td>`).join('')}</tr>
+  <tr class="cost"><td>SUBTOTAL</td>${groups.map(group=>`<td>${escapeHtml(money(number(group.guestCount)*number(group.pricePerPersonBs)))}</td>`).join('')}</tr></tbody></table>
+  ${extras ? `<section class="extras"><h3>EXTRAS</h3><table><thead><tr><th>Descripción</th><th>Cantidad</th><th>Precio unitario</th><th>Importe</th></tr></thead><tbody>${extras}</tbody></table></section>` : ''}
+  <p class="event-day-total">${totals.discountBs ? `Descuento: ${escapeHtml(money(totals.discountBs))} · ` : ''}<b>Importe: ${escapeHtml(money(totals.totalBs))}</b></p></section>`;
+};
+
 const lincolnLogo = `<div class="logo-mark"><svg viewBox="0 0 180 28" aria-hidden="true"><path d="M24 21h132M42 18h96M55 14h70M66 10h48M76 6h28"/><path d="M34 21V17m112 4v-4M58 18v-8m64 8v-8M72 14V6m36 8V6"/></svg></div><small>CENTRO DE EVENTOS</small><h1>LINCOLN</h1>`;
 
 export const buildLincolnContractDocumentHtml = ({ event }) => {
   const doc = normalizeLincolnContractDocument(event);
   const isOrganizer = doc.contractType === 'organizer';
+  const multiDay = doc.eventDays.length > 1;
+  const eventDateLabel = multiDay ? doc.eventDays.map(day=>dateShort(day.eventDate)).join(' · ') : dateLong(doc.eventDate);
   const rentalRows = (doc.organizerDays || []).map((day,index) => `<tr><td>Jornada ${index + 1} - ${escapeHtml(day.date)} - ${escapeHtml(day.roomName)}</td><td>${escapeHtml(day.guestCount)} personas</td><td>${escapeHtml(money(day.amountBs))}</td></tr>`).join('');
   const groups = doc.pricingGroups.length ? doc.pricingGroups : [{ name: doc.packageVariantName || 'PAQUETE', variantId: '', guestCount: doc.guestCount, pricePerPersonBs: 0 }];
   const categories = doc.services.reduce((result, line) => {
@@ -229,7 +257,7 @@ export const buildLincolnContractDocumentHtml = ({ event }) => {
   }).join('');
   const clauseRows = doc.clauses.map((clause, index) => `<li><b>${clauseNames[index] || `CLÁUSULA ${index + 1}`}.-</b> ${escapeHtml(clause)}</li>`).join('');
   const movementRows = doc.economicMovements.map((movement) => `<tr><td>${escapeHtml(dateShort(movement.date))}</td><td><b>${escapeHtml(movement.concept || PAYMENT_LABELS[movement.type] || 'PAGO')}</b>${movement.receiptCode ? `<small>RECIBO ${escapeHtml(movement.receiptCode)}</small>` : ''}</td><td>${escapeHtml(money(movement.amountBs))}</td></tr>`).join('');
-  const settlementMarkup = `${movementRows ? `<section class="movements"><h3>MOVIMIENTO ECONÓMICO DEL CONTRATO</h3><table><thead><tr><th>FECHA</th><th>CONCEPTO / RECIBO</th><th>MONTO</th></tr></thead><tbody>${movementRows}</tbody></table></section>` : ''}<section class="totals"><div><span>${isOrganizer ? 'Alquiler del salón' : 'Paquete base'}</span><strong>${escapeHtml(money(doc.totals.baseBs))}</strong></div>${doc.totals.extrasBs > 0 ? `<div><span>Extras</span><strong>${escapeHtml(money(doc.totals.extrasBs))}</strong></div>` : ''}${doc.totals.discountBs > 0 ? `<div><span>${escapeHtml(lincolnDiscountLabel(doc, isOrganizer ? 'alquiler base' : 'paquete base'))}</span><strong>- ${escapeHtml(money(doc.totals.discountBs))}</strong></div>` : ''}<div class="total"><span>COSTO TOTAL</span><strong>${escapeHtml(money(doc.totals.totalBs))}</strong></div><div><span>TOTAL PAGADO SERVICIO</span><strong>- ${escapeHtml(money(doc.servicePaidBs))}</strong></div><div><span>SALDO DEL SERVICIO</span><strong>${escapeHtml(money(doc.totals.balanceBs))}</strong></div><div><span>GARANTÍA</span><strong>${escapeHtml(money(doc.guaranteeBs))}</strong></div><div><span>ESTADO GARANTÍA</span><strong>${doc.guaranteeStatus === 'paid' ? 'PAGADO' : 'DEBE'}</strong></div><div class="balance"><span>TOTAL PENDIENTE</span><strong>${escapeHtml(money(doc.totals.totalPendingBs))}</strong></div></section>${doc.notes ? `<section class="notes"><b>OBSERVACIONES Y ACUERDOS</b><div>${escapeHtml(doc.notes)}</div></section>` : ''}`;
+  const settlementMarkup = `${movementRows ? `<section class="movements"><h3>MOVIMIENTO ECONÓMICO DEL CONTRATO</h3><table><thead><tr><th>FECHA</th><th>CONCEPTO / RECIBO</th><th>MONTO</th></tr></thead><tbody>${movementRows}</tbody></table></section>` : ''}<section class="totals"><div><span>${isOrganizer ? 'Alquiler del salón' : 'Paquete base'}</span><strong>${escapeHtml(money(doc.totals.baseBs))}</strong></div>${doc.totals.extrasBs > 0 ? `<div><span>Extras</span><strong>${escapeHtml(money(doc.totals.extrasBs))}</strong></div>` : ''}${doc.totals.discountBs > 0 ? `<div><span>${escapeHtml(doc.eventDays.length > 1 ? 'Descuentos' : lincolnDiscountLabel(doc, isOrganizer ? 'alquiler base' : 'paquete base'))}</span><strong>- ${escapeHtml(money(doc.totals.discountBs))}</strong></div>` : ''}<div class="total"><span>COSTO TOTAL</span><strong>${escapeHtml(money(doc.totals.totalBs))}</strong></div><div><span>TOTAL PAGADO SERVICIO</span><strong>- ${escapeHtml(money(doc.servicePaidBs))}</strong></div><div><span>SALDO DEL SERVICIO</span><strong>${escapeHtml(money(doc.totals.balanceBs))}</strong></div><div><span>GARANTÍA</span><strong>${escapeHtml(money(doc.guaranteeBs))}</strong></div><div><span>ESTADO GARANTÍA</span><strong>${doc.guaranteeStatus === 'paid' ? 'PAGADO' : 'DEBE'}</strong></div><div class="balance"><span>TOTAL PENDIENTE</span><strong>${escapeHtml(money(doc.totals.totalPendingBs))}</strong></div></section>${doc.notes ? `<section class="notes"><b>OBSERVACIONES Y ACUERDOS</b><div>${escapeHtml(doc.notes)}</div></section>` : ''}`;
   const contractors = lincolnContractors(doc);
   const contractorNames = contractors.map(person => person.name).join(' / ');
   const contractorPhones = contractors.map(person => person.phone).filter(Boolean).join(' / ');
@@ -268,16 +296,16 @@ export const buildLincolnContractDocumentHtml = ({ event }) => {
   .signature-box .sign-space{height:22mm}
   .signature-note{margin-top:6mm}.signature-page .footer{position:static;margin-top:8mm}
   .movements h3,.extras h3,.annex-title{break-after:avoid;page-break-after:avoid}
-.signature-area.has-additional{grid-template-columns:repeat(2,minmax(0,1fr));gap:9mm 12mm;break-inside:auto;page-break-inside:auto}.signature-box{break-inside:avoid;page-break-inside:avoid;overflow-wrap:anywhere}.facts tr{break-inside:avoid;page-break-inside:avoid}</style></head><body>
+.signature-area.has-additional{grid-template-columns:repeat(2,minmax(0,1fr));gap:9mm 12mm;break-inside:auto;page-break-inside:auto}.signature-box{break-inside:avoid;page-break-inside:avoid;overflow-wrap:anywhere}.facts tr{break-inside:avoid;page-break-inside:avoid}.event-day-costs{margin:4mm 0 6mm}.event-day-costs>h3{font-size:11pt;color:#75151f;margin:3mm 0 1mm;break-after:avoid}.event-day-costs>p{font-size:9pt;margin:1mm 0 2mm}.event-day-costs .event-day-total{text-align:right}.is-multiday .contract-page{height:auto;min-height:279mm;overflow:visible}.is-multiday .contract-page .footer{position:static;margin-top:4mm}</style></head><body class="${multiDay ? 'is-multiday' : ''}">
   <section class="page contract-page"><header class="brandbar"><div class="brand">${lincolnLogo}</div><div class="contact"><b>Calle Pachamama #2250 y Waldo Ballivián</b>Teléfono: 77922727<br/>Cochabamba - Bolivia</div></header><div class="doc-meta"><h2>${isOrganizer ? 'CONTRATO DE ALQUILER PARA ORGANIZADORES' : 'CONTRATO DE SERVICIOS'}</h2><div><strong>${escapeHtml(doc.contractCode || 'CONTRATO')}</strong><span>${dateLabel(doc.contractDate)}</span></div></div>
-  <table class="facts">${doc.additionalContractors.length ? contractors.map((person, index) => `<tr><td><span>Contratante / responsable ${index + 1}</span><b>${escapeHtml(person.name)}</b><small>C.I.: ${escapeHtml(person.ci || '-')}</small></td><td><span>Celular</span><b>${escapeHtml(person.phone || '-')}</b></td></tr>`).join('') : `<tr><td><span>Nombre de los contratantes</span><b>${escapeHtml(contractorNames || '-')}</b><small>C.I.: ${escapeHtml(contractorCis || '-')}</small></td><td><span>Teléfonos</span><b>${escapeHtml(contractorPhones || '-')}</b><small>Contacto para coordinación</small></td></tr>`}<tr><td><span>Tipo de evento</span><b>${escapeHtml(doc.eventType || '-')}</b></td><td><span>Duración del evento</span><b>${escapeHtml(doc.durationHours)} horas - Inicio ${escapeHtml(doc.startTime || 'por definir')}</b></td></tr><tr><td><span>Fecha del evento</span><b>${dateLong(doc.eventDate)}</b></td><td><span>Salón</span><b>${escapeHtml(doc.roomName || '-')}</b></td></tr></table>
+  <table class="facts">${doc.additionalContractors.length ? contractors.map((person, index) => `<tr><td><span>Contratante / responsable ${index + 1}</span><b>${escapeHtml(person.name)}</b><small>C.I.: ${escapeHtml(person.ci || '-')}</small></td><td><span>Celular</span><b>${escapeHtml(person.phone || '-')}</b></td></tr>`).join('') : `<tr><td><span>Nombre de los contratantes</span><b>${escapeHtml(contractorNames || '-')}</b><small>C.I.: ${escapeHtml(contractorCis || '-')}</small></td><td><span>Teléfonos</span><b>${escapeHtml(contractorPhones || '-')}</b><small>Contacto para coordinación</small></td></tr>`}<tr><td><span>Tipo de evento</span><b>${escapeHtml(doc.eventType || '-')}</b></td><td><span>Duración del evento</span><b>${multiDay ? doc.eventDays.map(day=>`${dateShort(day.eventDate)} ${escapeHtml(day.startTime || '')} (${escapeHtml(day.durationHours)} h)`).join('<br/>') : `${escapeHtml(doc.durationHours)} horas - Inicio ${escapeHtml(doc.startTime || 'por definir')}`}</b></td></tr><tr><td><span>Fecha del evento</span><b>${eventDateLabel}</b></td><td><span>Salón</span><b>${escapeHtml(doc.roomName || '-')}</b></td></tr></table>
   <p class="intro">Conste por el presente documento privado, con valor legal mediante el reconocimiento de firmas ante autoridad competente, suscrito entre la Sra. <b>BASILIA HERBAS SAHONERO, C.I. 3131436 Cbba.</b>, por Centro de Eventos LINCOLN, y los contratantes identificados precedentemente, bajo las siguientes cláusulas:</p><ol class="clauses">${clauseRows}</ol>
   <div class="financial-strip"><div><span>Total contrato</span><b>${escapeHtml(money(doc.totals.totalBs))}</b></div><div><span>Total pagado servicio</span><b>${escapeHtml(money(doc.servicePaidBs))}</b></div><div><span>Garantía · ${doc.guaranteeStatus === 'paid' ? 'PAGADO' : 'DEBE'}</span><b>${escapeHtml(money(doc.guaranteeBs))}</b></div><div><span>Total pendiente</span><b>${escapeHtml(money(doc.totals.totalPendingBs))}</b></div></div>
   <div class="footer"><span>Centro de Eventos Lincoln - Documento generado por el sistema</span><span>Contrato - ${escapeHtml(doc.contractCode)}</span></div></section>
-  <section class="page is-annex"><header class="brandbar"><div class="brand">${lincolnLogo}</div><div class="contact"><b>Calle Pachamama #2250 y Waldo Ballivián</b>Teléfono: 77922727<br/>Cochabamba - Bolivia</div></header><h2 class="annex-title">HOJA DE COSTOS Y SERVICIOS</h2><div class="package-head"><div><span>Paquete</span><b>${escapeHtml(isOrganizer ? 'ALQUILER PARA ORGANIZADOR' : doc.packageName || 'SIN PAQUETE')}</b></div><div><span>Evento</span><b>${escapeHtml(doc.eventType || '-')}</b></div><div><span>Invitados</span><b>${escapeHtml(doc.guestCount)}</b></div></div>
+  <section class="page is-annex"><header class="brandbar"><div class="brand">${lincolnLogo}</div><div class="contact"><b>Calle Pachamama #2250 y Waldo Ballivián</b>Teléfono: 77922727<br/>Cochabamba - Bolivia</div></header><h2 class="annex-title">HOJA DE COSTOS Y SERVICIOS</h2>${multiDay ? doc.eventDays.map(buildEventDayAnnex).join('') : `<div class="package-head"><div><span>Paquete</span><b>${escapeHtml(isOrganizer ? 'ALQUILER PARA ORGANIZADOR' : doc.packageName || 'SIN PAQUETE')}</b></div><div><span>Evento</span><b>${escapeHtml(doc.eventType || '-')}</b></div><div><span>Invitados</span><b>${escapeHtml(doc.guestCount)}</b></div></div>
   ${isOrganizer ? `<table class="matrix"><thead><tr><th>ALQUILER DEL SALÓN POR JORNADA</th><th>ASISTENTES</th><th>TARIFA FIJA</th></tr></thead><tbody>${rentalRows}</tbody></table>` : `<table class="matrix"><thead><tr><th>Servicios incluidos</th>${groups.map((group) => `<th>${escapeHtml(group.name)}</th>`).join('')}</tr></thead><tbody>${matrixRows}<tr class="cost"><td>COSTO POR PERSONA</td>${groups.map((group) => `<td>${escapeHtml(money(group.pricePerPersonBs))}</td>`).join('')}</tr><tr class="cost"><td>CANTIDAD DE INVITADOS</td>${groups.map((group) => `<td>${escapeHtml(group.guestCount)}</td>`).join('')}</tr><tr class="cost"><td>SUBTOTAL</td>${groups.map((group) => `<td>${escapeHtml(money(number(group.guestCount) * number(group.pricePerPersonBs)))}</td>`).join('')}</tr></tbody></table>`}
-  ${extraRows ? `<section class="extras"><h3>SERVICIOS EXTRAS CONTRATADOS</h3><table><tbody>${extraRows}</tbody></table></section>` : ''}</section>
-  <section class="page signature-page"><header class="brandbar"><div class="brand">${lincolnLogo}</div><div class="contact"><b>Calle Pachamama #2250 y Waldo Ballivián</b>Teléfono: 77922727<br/>Cochabamba - Bolivia</div></header><div class="signature-title"><span>CIERRE DEL CONTRATO</span><h2>FIRMAS Y CONFORMIDAD</h2><p>Las partes declaran su conformidad con el contrato, la hoja de costos, los servicios contratados y el estado económico detallado en este documento.</p></div><div class="signature-summary"><div><span>Contrato</span><b>${escapeHtml(doc.contractCode || '-')}</b></div><div><span>Evento</span><b>${escapeHtml(doc.eventType || '-')}</b></div><div><span>Fecha del evento</span><b>${dateLong(doc.eventDate)}</b></div><div><span>Total pendiente</span><b>${escapeHtml(money(doc.totals.totalPendingBs))}</b></div></div>${settlementMarkup}${doc.additionalContractors.length ? `<div class="signature-area has-additional"><div class="signature-box"><div class="sign-space"></div><b>BASILIA HERBAS SAHONERO</b><small>Administradora - Centro de Eventos Lincoln</small></div>${contractors.map(person => `<div class="signature-box"><div class="sign-space"></div><b>${escapeHtml(person.name)}</b><small>C.I.: ${escapeHtml(person.ci || '-')}<br/>Contratante / responsable</small></div>`).join('')}</div>` : `<div class="signature-area"><div class="signature-box"><div class="sign-space"></div><b>BASILIA HERBAS SAHONERO</b><small>Administradora - Centro de Eventos Lincoln</small></div><div class="signature-box"><div class="sign-space"></div><b>${escapeHtml(doc.contractor1Name || 'CONTRATANTE 1')}</b><small>Contratante</small></div><div class="signature-box"><div class="sign-space"></div><b>${escapeHtml(doc.contractor2Name || 'CONTRATANTE 2')}</b><small>Contratante</small></div></div>`}<div class="signature-note">Espacio reservado exclusivamente para firmas manuscritas.</div><div class="footer"><span>Centro de Eventos Lincoln - Firmas y conformidad</span><span>${escapeHtml(doc.contractCode)}</span></div></section></body></html>`;
+  ${extraRows ? `<section class="extras"><h3>SERVICIOS EXTRAS CONTRATADOS</h3><table><tbody>${extraRows}</tbody></table></section>` : ''}`}</section>
+  <section class="page signature-page"><header class="brandbar"><div class="brand">${lincolnLogo}</div><div class="contact"><b>Calle Pachamama #2250 y Waldo Ballivián</b>Teléfono: 77922727<br/>Cochabamba - Bolivia</div></header><div class="signature-title"><span>CIERRE DEL CONTRATO</span><h2>FIRMAS Y CONFORMIDAD</h2><p>Las partes declaran su conformidad con el contrato, la hoja de costos, los servicios contratados y el estado económico detallado en este documento.</p></div><div class="signature-summary"><div><span>Contrato</span><b>${escapeHtml(doc.contractCode || '-')}</b></div><div><span>Evento</span><b>${escapeHtml(doc.eventType || '-')}</b></div><div><span>Fecha del evento</span><b>${eventDateLabel}</b></div><div><span>Total pendiente</span><b>${escapeHtml(money(doc.totals.totalPendingBs))}</b></div></div>${settlementMarkup}${doc.additionalContractors.length ? `<div class="signature-area has-additional"><div class="signature-box"><div class="sign-space"></div><b>BASILIA HERBAS SAHONERO</b><small>Administradora - Centro de Eventos Lincoln</small></div>${contractors.map(person => `<div class="signature-box"><div class="sign-space"></div><b>${escapeHtml(person.name)}</b><small>C.I.: ${escapeHtml(person.ci || '-')}<br/>Contratante / responsable</small></div>`).join('')}</div>` : `<div class="signature-area"><div class="signature-box"><div class="sign-space"></div><b>BASILIA HERBAS SAHONERO</b><small>Administradora - Centro de Eventos Lincoln</small></div><div class="signature-box"><div class="sign-space"></div><b>${escapeHtml(doc.contractor1Name || 'CONTRATANTE 1')}</b><small>Contratante</small></div><div class="signature-box"><div class="sign-space"></div><b>${escapeHtml(doc.contractor2Name || 'CONTRATANTE 2')}</b><small>Contratante</small></div></div>`}<div class="signature-note">Espacio reservado exclusivamente para firmas manuscritas.</div><div class="footer"><span>Centro de Eventos Lincoln - Firmas y conformidad</span><span>${escapeHtml(doc.contractCode)}</span></div></section></body></html>`;
 };
 
 export const buildLincolnContractPdfFileName = (event) => {

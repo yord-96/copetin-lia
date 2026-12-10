@@ -283,7 +283,7 @@ export default function LincolnCommercialWorkspace({
               {rows.map((row) => (
                 <tr key={row.key}>
                   <td className="lincoln-commercial-code-cell"><button type="button" className={`lincoln-commercial-code is-${row.kind}`} onClick={() => onOpenRecord(row)} title={row.code}>{compactCommercialCode(row.code)}</button><small>{row.kind === 'reservation' ? 'Reserva' : 'Contrato'}</small></td>
-                  <td><strong>{dateLabel(row.eventDate)}</strong><small>{row.startTime || 'Hora pendiente'}</small></td>
+                  <td><strong>{row.eventDates?.length > 1 ? row.eventDates.map(dateLabel).join(' · ') : dateLabel(row.eventDate)}</strong><small>{row.startTime || 'Hora pendiente'}</small></td>
                   <td><strong>{row.clientName || 'Sin cliente'}</strong><small>{row.clientPhone || ''}</small></td>
                   <td><strong>{row.roomName || 'Sin salón'}</strong><small>{row.eventType || 'Sin tipo'}</small></td>
                   <td className="lincoln-commercial-guests">{row.guestCount || '—'}</td>

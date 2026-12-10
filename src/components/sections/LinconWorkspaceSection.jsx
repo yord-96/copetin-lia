@@ -1,3 +1,7 @@
+import LincolnEventDaysPreview from '../lincoln/LincolnEventDaysPreview.jsx';
+import { captureLincolnEventDay, lincolnEventDays, lincolnMultiDayTotals, lincolnPackageDayTotals, syncLincolnEventDay, validateLincolnEventDays } from '../../../shared/lincolnEventDays.js';
+import { organizerEventDays } from '../../../shared/lincolnOrganizerContract.js';
+import LincolnEventDaysPicker from '../lincoln/LincolnEventDaysPicker.jsx';
 import { lincolnContractors } from '../../../shared/lincolnContractors.js';
 import LincolnAdditionalContractors from '../lincoln/LincolnAdditionalContractors.jsx';
 import { lincolnBaseDiscount, lincolnDiscountLabel } from '../../../shared/lincolnDiscount.js';
@@ -174,7 +178,7 @@ const getReservationAvailability = (state, { eventDate, roomId, reservationId })
     .filter((row) => row.id !== reservationId && String(row.eventDate ?? '').slice(0, 10) === eventDate)
     .filter((row) => !['cancelled', 'converted'].includes(String(row.status ?? '').toLowerCase()))
     .map((row) => ({ ...row, kind: reservationBlocksDate(row) ? 'Reserva' : 'Interesado', blocksDate: reservationBlocksDate(row) }));
-  const events = (state.events ?? [])
+  const events = (state.events ?? []).flatMap(organizerEventDays)
     .filter((row) => String(row.reservationId ?? '') !== String(reservationId ?? ''))
     .filter((row) => String(row.eventDate ?? '').slice(0, 10) === eventDate)
     .filter((row) => String(row.status ?? '').toLowerCase() !== 'cancelled')
@@ -428,9 +432,9 @@ const contractDateLong = (value) => {
 };
 
 const contractDefaultClauses = (draft) => draft.contractType === 'organizer' ? organizerClauses(draft) : [
-  `Centro de Eventos LINCOLN prestará el servicio de atención para el evento ${String(draft.eventType || 'EVENTO').toUpperCase()}, a realizarse el ${contractDateLong(draft.eventDate)} en ${draft.roomName || 'el salón acordado'}.`,
+  `Centro de Eventos LINCOLN prestará el servicio de atención para el evento ${String(draft.eventType || 'EVENTO').toUpperCase()}, a realizarse el ${draft.eventDays?.length > 1 ? draft.eventDays.map(day=>contractDateLong(day.eventDate)).join(', ') : contractDateLong(draft.eventDate)} en ${draft.eventDays?.length > 1 ? [...new Set(draft.eventDays.map(day=>day.roomName))].join(' / ') : draft.roomName || 'el salón acordado'}.`,
   'Los servicios incluidos se encuentran detallados en la hoja de costos y servicios, que forma parte integrante e indivisible del presente contrato.',
-  `El costo se establece para ${Number(draft.guestCount || 0)} invitados según la composición del paquete seleccionada. Los importes pactados quedan congelados para este contrato, salvo cambios solicitados por escrito.`,
+  draft.eventDays?.length > 1 ? 'El costo del servicio corresponde a las cantidades e importes acordados en la hoja de costos y servicios. Los importes pactados quedan congelados para este contrato, salvo cambios solicitados por escrito.' : `El costo se establece para ${Number(draft.guestCount || 0)} invitados según la composición del paquete seleccionada. Los importes pactados quedan congelados para este contrato, salvo cambios solicitados por escrito.`,
   `Los Contratantes reconocen como anticipo y pagos a cuenta la suma de ${contractMoney(draft.advanceBs)}. El saldo será cancelado ${Number(draft.balanceDueDays || 7)} días antes del evento, salvo acuerdo escrito diferente.`,
   'En caso de suspensión por decisión de los Contratantes, se aplicarán las condiciones de devolución o penalidad expresamente acordadas. Toda modificación o reprogramación deberá constar por escrito.',
   `Los Contratantes se obligan a resarcir los daños ocasionados por ellos o sus invitados en instalaciones, mobiliario, mantelería, vajilla, cristalería y demás bienes. La garantía separada es de ${contractMoney(draft.guaranteeBs)} y al momento de emitir este contrato figura como ${String(draft.guaranteeStatus || 'due') === 'paid' ? 'PAGADA' : 'PENDIENTE DE PAGO'}. Será devuelta cuando corresponda, previa verificación de obligaciones pendientes.`,
@@ -479,7 +483,7 @@ const buildContractDraft = (reservation, mode = 'convert') => {
     balanceDueDays: 7, contractDate: lincolnTodayKey(), notes: reservation?.notes ?? '',
   };
   const saved = reservation?.contractDocumentSnapshot;
-  return saved && typeof saved === 'object' ? { ...base, ...saved, guestCount: saved.contractType === 'organizer' ? saved.organizerDays?.[0]?.guestCount || base.guestCount : saved.guestCount ?? base.guestCount, clauses: Array.isArray(saved.clauses) ? saved.clauses : contractDefaultClauses(base), clausesCustomized: Array.isArray(saved.clauses) } : { ...base, clauses: contractDefaultClauses(base), clausesCustomized: false };
+  return saved && typeof saved === 'object' ? { ...base, ...saved, guestCount: saved.contractType === 'organizer' ? saved.organizerDays?.[0]?.guestCount || base.guestCount : saved.guestCount ?? base.guestCount, clauses: Array.isArray(saved.clauses) ? saved.clauses : contractDefaultClauses(base), clausesCustomized: saved.clausesCustomized ?? (Array.isArray(saved.clauses) && JSON.stringify(saved.clauses) !== JSON.stringify(contractDefaultClauses({...base,...saved}))) } : { ...base, clauses: contractDefaultClauses(base), clausesCustomized: false };
 };
 
 const contractPackagePatch = (pkg, guestCount = 0, preferredVariantId = '') => {
@@ -525,6 +529,7 @@ const contractPackagePatch = (pkg, guestCount = 0, preferredVariantId = '') => {
 
 const contractTotals = (draft) => {
   if (draft.contractType === 'organizer') return organizerTotals(draft);
+  if (draft.eventDays?.length > 1) return lincolnMultiDayTotals(draft);
   const activeGroups = Array.isArray(draft.pricingGroups)
     ? draft.pricingGroups.filter((group) => group.selected !== false && Number(group.guestCount || 0) > 0)
     : [];
@@ -554,6 +559,7 @@ const contractTotals = (draft) => {
 function ContractDocumentSheet({ document, compact = false }) {
   const totals = document?.totals ?? contractTotals(document ?? {});
   const isOrganizer = document?.contractType === 'organizer';
+  const multiDay = document?.eventDays?.length > 1;
   const services = selectedLincolnContractServices(Array.isArray(document?.services) ? document.services : [],
     (document?.pricingGroups ?? []).filter(group => group.selected !== false && Number(group.guestCount || 0) > 0));
   const extras = Array.isArray(document?.extras) ? document.extras.filter((line) => line.selected) : [];
@@ -572,8 +578,8 @@ function ContractDocumentSheet({ document, compact = false }) {
         <div><span>Contratante 1</span><strong>{document?.contractor1Name || '—'}</strong><small>C.I. {document?.contractor1Ci || '—'} · {document?.contractor1Phone || '—'}</small></div>
         <div><span>Contratante 2</span><strong>{document?.contractor2Name || '—'}</strong><small>C.I. {document?.contractor2Ci || '—'} · {document?.contractor2Phone || '—'}</small></div>
         {lincolnContractors({ additionalContractors: document?.additionalContractors }).map((person, index) => <div key={index}><span>Responsable {index + 3}</span><strong>{person.name}</strong><small>C.I. {person.ci || '—'} · {person.phone || '—'}</small></div>)}
-        <div><span>Evento</span><strong>{document?.eventType || '—'}</strong><small>{contractDateLong(document?.eventDate)} · {document?.startTime || 'hora pendiente'}</small></div>
-        <div><span>Salón</span><strong>{document?.roomName || '—'}</strong><small>{document?.durationHours || 0} h · {document?.guestCount || 0} invitados</small></div>
+        <div><span>Evento</span><strong>{document?.eventType || '—'}</strong><small>{multiDay ? document.eventDays.map(day=>formatDate(day.eventDate)).join(' · ') : contractDateLong(document?.eventDate)} · {document?.startTime || 'hora pendiente'}</small></div>
+        <div><span>Salón</span><strong>{multiDay ? [...new Set(document.eventDays.map(day=>day.roomName))].join(' / ') : document?.roomName || '—'}</strong>{!multiDay ? <small>{document?.durationHours || 0} h · {document?.guestCount || 0} invitados</small> : null}</div>
       </section>
       <p className="lincoln-contract-intro">Conste por el presente documento privado de prestación de servicios, suscrito entre Centro de Eventos LINCOLN y los Contratantes individualizados precedentemente, bajo las siguientes cláusulas:</p>
       <ol className="lincoln-contract-clauses">{(document?.clauses ?? []).map((clause, index) => <li key={index}><b>{['PRIMERA','SEGUNDA','TERCERA','CUARTA','QUINTA','SEXTA','SÉPTIMA','OCTAVA','NOVENA'][index] || `CLÁUSULA ${index + 1}`}.-</b> {clause}</li>)}</ol>
@@ -581,6 +587,7 @@ function ContractDocumentSheet({ document, compact = false }) {
     </article>
     <article className="lincoln-contract-paper">
       <header className="lincoln-contract-doc-head is-cost"><div><small>ANEXO DEL CONTRATO</small><h1>HOJA DE COSTOS Y SERVICIOS</h1><p>{document?.eventType || 'EVENTO'} · {document?.contractor1Name || ''}{document?.contractor2Name ? ` / ${document.contractor2Name}` : ''}</p></div><div><strong>{document?.contractCode || 'BORRADOR'}</strong><span>{contractDateLong(document?.eventDate)}</span></div></header>
+      {multiDay ? <LincolnEventDaysPreview days={document.eventDays} /> : <>
       <section className="lincoln-contract-package-summary"><div><span>{isOrganizer ? 'Modalidad' : 'Paquete'}</span><strong>{isOrganizer ? 'Organizador' : document?.packageName || 'SIN PAQUETE'}</strong></div><div><span>{isOrganizer ? 'Jornadas' : 'Niveles'}</span><strong>{isOrganizer ? document.organizerDays.length : pricingGroups.map((group) => group.name).join(' + ') || document?.packageVariantName || 'BASE'}</strong></div><div><span>Invitados</span><strong>{document?.guestCount || 0}</strong></div><div><span>Total</span><strong>{contractMoney(totals.totalBs)}</strong></div></section>
       {isOrganizer ? <section className="lincoln-organizer-document"><h3>Alquiler del salón por jornada</h3>{document.organizerDays.map((day, index) => <div key={day.id}><span>Jornada {index + 1} · {day.date} · {day.roomName} · {day.guestCount} personas</span><strong>{contractMoney(day.amountBs)}</strong></div>)}</section> : <div className="lincoln-contract-matrix" style={{ '--contract-groups': Math.max(1, pricingGroups.length) }}>
         <div className="is-head"><strong>Servicios incluidos</strong>{pricingGroups.map((group) => <b key={group.id}>{group.name}</b>)}</div>
@@ -589,15 +596,47 @@ function ContractDocumentSheet({ document, compact = false }) {
         <div className="is-cost"><strong>Cantidad de invitados</strong>{pricingGroups.map((group) => <b key={group.id}>{group.guestCount}</b>)}</div>
       </div>}
       {extras.length ? <section className="lincoln-contract-extras"><h3>SERVICIOS ADICIONALES</h3>{extras.map((line) => <div key={line.id}><span>{line.description}<em>{isOrganizer ? `${({rental:'Alquiler',sale:'Venta',service:'Servicio'})[line.kind] || 'Extra'} · ${line.quantity || 1} unidades · ${line.dayId ? `Jornada ${document.organizerDays.findIndex(day => day.id === line.dayId) + 1}` : 'Todo el evento'}` : line.custom ? `${line.quantity} × ${contractMoney(line.unitCostBs)}` : extraScope(line)}</em></span><small>{!isOrganizer && line.costMode === 'per_person' ? `${contractMoney(line.unitCostBs)} / persona` : contractMoney(Number(line.unitCostBs || 0) * Number(line.quantity || 1))}</small></div>)}</section> : null}
-      <section className="lincoln-contract-totals"><div><span>{isOrganizer ? 'Alquiler del salón' : 'Paquete base'}</span><strong>{contractMoney(totals.baseBs)}</strong></div>{totals.extrasBs > 0 ? <div><span>Extras</span><strong>{contractMoney(totals.extrasBs)}</strong></div> : null}{totals.discountBs > 0 ? <div><span>{lincolnDiscountLabel(document, isOrganizer ? 'alquiler base' : 'paquete base')}</span><strong>- {contractMoney(totals.discountBs)}</strong></div> : null}<div className="is-total"><span>Total servicio</span><strong>{contractMoney(totals.totalBs)}</strong></div><div><span>Anticipo / a cuenta</span><strong>- {contractMoney(document?.advanceBs)}</strong></div><div><span>Saldo servicio</span><strong>{contractMoney(totals.balanceBs)}</strong></div><div><span>Garantía separada</span><strong>{contractMoney(document?.guaranteeBs)}</strong></div><div><span>Estado garantía</span><strong>{String(document?.guaranteeStatus || 'due') === 'paid' ? 'PAGADO' : 'DEBE'}</strong></div><div className="is-balance"><span>Total pendiente</span><strong>{contractMoney(totals.totalPendingBs ?? (totals.balanceBs + (String(document?.guaranteeStatus || 'due') === 'paid' ? 0 : Number(document?.guaranteeBs || 0))))}</strong></div></section>
+      </>}
+      <section className="lincoln-contract-totals"><div><span>{isOrganizer ? 'Alquiler del salón' : 'Paquete base'}</span><strong>{contractMoney(totals.baseBs)}</strong></div>{totals.extrasBs > 0 ? <div><span>Extras</span><strong>{contractMoney(totals.extrasBs)}</strong></div> : null}{totals.discountBs > 0 ? <div><span>{multiDay ? 'Descuentos' : lincolnDiscountLabel(document, isOrganizer ? 'alquiler base' : 'paquete base')}</span><strong>- {contractMoney(totals.discountBs)}</strong></div> : null}<div className="is-total"><span>Total servicio</span><strong>{contractMoney(totals.totalBs)}</strong></div><div><span>Anticipo / a cuenta</span><strong>- {contractMoney(document?.advanceBs)}</strong></div><div><span>Saldo servicio</span><strong>{contractMoney(totals.balanceBs)}</strong></div><div><span>Garantía separada</span><strong>{contractMoney(document?.guaranteeBs)}</strong></div><div><span>Estado garantía</span><strong>{String(document?.guaranteeStatus || 'due') === 'paid' ? 'PAGADO' : 'DEBE'}</strong></div><div className="is-balance"><span>Total pendiente</span><strong>{contractMoney(totals.totalPendingBs ?? (totals.balanceBs + (String(document?.guaranteeStatus || 'due') === 'paid' ? 0 : Number(document?.guaranteeBs || 0))))}</strong></div></section>
       {document?.notes ? <section className="lincoln-contract-notes"><b>Observaciones / acuerdos</b><p>{document.notes}</p></section> : null}
     </article>
   </div>;
 }
 
-function ContractConversionModal({ reservation, packages = [], rooms = [], clients = [], mode = 'convert', saving, onClose, onConfirm }) {
+export function ContractConversionModal({ reservation, packages = [], rooms = [], clients = [], mode = 'convert', saving, onClose, onConfirm }) {
   const [step, setStep] = useState(1);
-  const [draft, setDraft] = useState(() => buildContractDraft(reservation, mode));
+  const [activeDayIndex, setActiveDayIndex] = useState(0);
+  const [draft, replaceDraft] = useState(() => {
+    const initial = buildContractDraft(reservation, mode);
+    return initial.eventDays?.length ? {...initial,...initial.eventDays[0]} : initial;
+  });
+  const setDraft = update => replaceDraft(current => syncLincolnEventDay(current,update,activeDayIndex));
+  const selectDay = index => {
+    replaceDraft(current => current.eventDays?.[index] ? {...current,...current.eventDays[index]} : current);
+    setActiveDayIndex(index);
+  };
+  const addDay = duplicate => {
+    if ((draft.eventDays?.length || 1) >= 30) return;
+    setActiveDayIndex(draft.eventDays?.length || 1);
+    replaceDraft(current => {
+      const days = current.eventDays?.length ? current.eventDays : [captureLincolnEventDay(current,crypto.randomUUID())];
+      if (days.length >= 30) return current;
+      const lastDate = days.reduce((latest,day)=>day.eventDate > latest ? day.eventDate : latest,current.eventDate || '');
+      const date = new Date(lastDate+'T12:00:00Z');
+      date.setUTCDate(date.getUTCDate()+1);
+      const eventDate = Number.isNaN(date.getTime()) ? '' : date.toISOString().slice(0,10);
+      const next = captureLincolnEventDay({...current,...(!duplicate ? {...contractPackagePatch(null),guestCount:0,discountMode:'percent',discountPercent:0,discountAmountBs:0} : {}),eventDate},crypto.randomUUID());
+      return {...current,...next,eventDays:[...days,next]};
+    });
+  };
+  const removeDay = () => {
+    if (!window.confirm('¿Quitar esta fecha con sus paquetes, servicios y extras?')) return;
+    replaceDraft(current => {
+      const days = current.eventDays.filter((_,index)=>index !== activeDayIndex);
+      return {...current,...days[0],eventDays:days};
+    });
+    setActiveDayIndex(0);
+  };
   const dialogRef = useRef(null);
   useEffect(() => {
     const previousOverflow = document.body.style.overflow;
@@ -617,8 +656,15 @@ function ContractConversionModal({ reservation, packages = [], rooms = [], clien
     document.addEventListener('keydown', trapFocus);
     return () => { document.body.style.overflow = previousOverflow; if (root) root.inert = previousInert; document.removeEventListener('keydown', trapFocus); if (previousFocus?.isConnected) previousFocus.focus(); };
   }, []);
-  const set = (key, value) => setDraft((current) => ({ ...current, [key]: value }));
+  const set = (key, value) => setDraft(current => {
+    const active = (current.pricingGroups ?? []).filter(group => group.selected !== false);
+    return {...current,[key]:value,...(key === 'guestCount' && active.length === 1 ? {
+      pricingGroups:current.pricingGroups.map(group => group.id === active[0].id ? {...group,guestCount:value} : group),
+    } : {})};
+  });
   const totals = contractTotals(draft);
+  const activeDayTotals = lincolnPackageDayTotals(draft);
+  const dayTabs = draft.eventDays?.length ? draft.eventDays : [captureLincolnEventDay(draft,'first-day')];
   const updateExtra = (id, patch) => setDraft((current) => ({ ...current, extras: current.extras.map((line) => line.id === id ? { ...line, ...patch } : line) }));
   const activePricingGroups = (draft.pricingGroups ?? []).filter((group) => group.selected !== false && Number(group.guestCount || 0) > 0);
   const lineAppliesToVariant = (line, variantId) => {
@@ -646,7 +692,7 @@ function ContractConversionModal({ reservation, packages = [], rooms = [], clien
     return { ...current, pricingGroups, guestCount, packageVariantName: activeGroups.map((group) => group.name).join(' + '), packageVariantId: activeGroups.length === 1 ? activeGroups[0].variantId : 'mixed' };
   });
   const activePackages = packages.filter((pkg) => pkg?.status !== 'inactive');
-  const choosePackage = (pkg) => setDraft((current) => { const patch=contractPackagePatch(pkg,current.guestCount,pkg.id === current.packageId ? current.packageVariantId : ''); return {...current,...patch,extras:[...patch.extras,...current.extras.filter(line=>line.custom)]}; });
+  const choosePackage = (pkg) => setDraft((current) => { const patch=contractPackagePatch(pkg,current.guestCount,pkg.id === current.packageId ? current.packageVariantId : ''); return {...current,...patch,...(pkg.roomId ? {roomId:pkg.roomId,roomName:pkg.roomName || rooms.find(room=>room.id===pkg.roomId)?.name || ''} : {}),extras:[...patch.extras,...current.extras.filter(line=>line.custom)]}; });
   const validateStep = () => {
     if (step === 1 && draft.additionalContractors?.some(person => !String(person.name || '').trim())) return 'Completa el nombre de cada responsable adicional o quita la fila vacía.';
     if (step === 1 && !draft.contractor1Name.trim()) return 'Completa el nombre del Contratante 1.';
@@ -655,50 +701,57 @@ function ContractConversionModal({ reservation, packages = [], rooms = [], clien
       if (!draft.organizerDays?.length || draft.organizerDays.some(day => !day.date || !day.roomId || Number(day.guestCount) <= 0 || Number(day.amountBs) <= 0)) return 'Completa fecha, salón, asistentes y tarifa de cada jornada.';
       return '';
     }
+    if (step === 2 && draft.eventDays?.length > 1) return validateLincolnEventDays(draft.eventDays,rooms);
     if (step === 2 && !draft.packageId) return 'Selecciona un paquete para el contrato.';
     if (step === 2 && !(draft.pricingGroups ?? []).some((group) => group.selected !== false && Number(group.guestCount || 0) > 0)) return 'Activa al menos un nivel e indica cuántos invitados tendrá.';
     return '';
   };
-  const goNext = () => { const message = validateStep(); if (message) return window.alert(message); if (step === 1 && draft.contractType === 'organizer') setDraft(current => ({...current, organizerDays:current.organizerDays.map((day,index) => index ? day : {...day,date:current.eventDate,roomId:current.roomId,roomName:current.roomName,guestCount:current.guestCount,amountBs:day.customPrice ? day.amountBs : suggestedOrganizerRate(current.guestCount) || 0})})); setStep((current) => Math.min(4, current + 1)); };
-  const goBack = () => setStep((current) => Math.max(1, current - 1));
+  const goNext = () => { const message = validateStep(); if (message) return window.alert(message); if (step === 1 && draft.contractType === 'organizer') setDraft(current => ({...current, organizerDays:current.organizerDays.map((day,index) => index ? day : {...day,date:current.eventDate,roomId:current.roomId,roomName:current.roomName,guestCount:current.guestCount,amountBs:day.customPrice ? day.amountBs : suggestedOrganizerRate(current.guestCount) || 0})})); if (step === 2 && draft.eventDays?.length) selectDay(0); setStep((current) => Math.min(4, current + 1)); };
+  const goBack = () => { if (step === 2 && draft.eventDays?.length) selectDay(0); setStep((current) => Math.max(1, current - 1)); };
   const confirm = () => {
     if (draft.additionalContractors?.some(person => !String(person.name || '').trim())) return window.alert('Completa el nombre de los responsables adicionales.');
     if (!draft.contractor1Name.trim()) return window.alert('El Contratante 1 es obligatorio.');
     if (!draft.eventDate) return window.alert('La fecha del evento es obligatoria.');
     if (draft.contractType === 'organizer' && (!draft.organizerDays?.length || draft.organizerDays.some(day => !day.date || !day.roomId || Number(day.guestCount) <= 0 || Number(day.amountBs) <= 0))) return window.alert('Completa las jornadas de alquiler.');
+    const dayError = draft.contractType !== 'organizer' && draft.eventDays?.length > 1 ? validateLincolnEventDays(draft.eventDays,rooms) : '';
+    if (dayError) return window.alert(dayError);
     if (draft.extras.some(line => line.selected && (!line.description.trim() || Number(line.quantity) <= 0 || Number(line.unitCostBs) < 0))) return window.alert('Revisa la descripción, cantidad y precio de los extras.');
     if (Number(totals.guestCount || 0) <= 0) return window.alert('Indica la cantidad de invitados.');
+    const orderedDays = [...(draft.eventDays ?? [])].sort((a,b)=>a.eventDate.localeCompare(b.eventDate) || String(a.startTime || '').localeCompare(String(b.startTime || '')));
     const finalDraft = {
       ...draft,
+      ...(orderedDays.length > 1 ? orderedDays[0] : {}),
+      eventDays: draft.contractType !== 'organizer' && orderedDays.length > 1 ? orderedDays : [],
       guestCount: totals.guestCount,
       clauses: draft.clausesCustomized
         ? draft.clauses
-        : contractDefaultClauses({ ...draft, guestCount: totals.guestCount }),
+        : contractDefaultClauses({ ...draft, eventDays:orderedDays, guestCount: totals.guestCount }),
     };
     const documentDraft = { ...finalDraft };
-    delete documentDraft.clausesCustomized;
+    // Persist whether clauses were edited, so later date changes refresh defaults.
     const contractDocumentSnapshot = { ...documentDraft, totals, generatedAt: new Date().toISOString(), sourceReservationCode: draft.sourceReservationCode || '', version: Number(reservation?.contractDocumentVersion || 0) + 1 };
     onConfirm({
-      contractType: draft.contractType, organizerDays: draft.contractType === 'organizer' ? draft.organizerDays : [],
-      clientId: draft.clientId || reservation?.clientId || '', clientName: draft.contractor1Name.trim(), clientCi: draft.contractor1Ci, clientPhone: draft.contractor1Phone,
-      contractor1Name: draft.contractor1Name.trim(), contractor1Ci: draft.contractor1Ci, contractor1Phone: draft.contractor1Phone,
-      additionalContractors: draft.additionalContractors, contractor2Name: draft.contractor2Name, contractor2Ci: draft.contractor2Ci, contractor2Phone: draft.contractor2Phone, secondContractorName: draft.contractor2Name, secondContractorCi: draft.contractor2Ci,
-      eventType: draft.eventType, eventDate: draft.contractType === 'organizer' ? draft.organizerDays[0].date : draft.eventDate, startTime: draft.startTime, durationHours: draft.durationHours, roomId: draft.contractType === 'organizer' ? draft.organizerDays[0].roomId : draft.roomId, roomName: draft.contractType === 'organizer' ? draft.organizerDays[0].roomName : draft.roomName,
-      guaranteeBs: Number(draft.guaranteeBs || 0), guaranteeStatus: draft.guaranteeStatus || 'due', guestCount: Number(totals.guestCount || 0), estimatedTotalBs: totals.totalBs, totalBs: totals.totalBs,
-      packageId: draft.packageId, packageName: draft.packageName, packageVariantId: draft.packageVariantId, packageVariantName: draft.packageVariantName,
-      packagePricePerPersonBs: Number(draft.pricePerPersonBs || 0), packageSnapshot: draft.packageSnapshot,
-      contractDocumentSnapshot, contractDocumentVersion: contractDocumentSnapshot.version, status: mode === 'edit' ? reservation?.status || 'contracted' : 'contracted', contractedAt: reservation?.contractedAt || new Date().toISOString(), notes: draft.notes,
+      contractType: finalDraft.contractType, eventDays: finalDraft.contractType !== 'organizer' && finalDraft.eventDays?.length > 1 ? finalDraft.eventDays : [], organizerDays: finalDraft.contractType === 'organizer' ? finalDraft.organizerDays : [],
+      clientId: finalDraft.clientId || reservation?.clientId || '', clientName: finalDraft.contractor1Name.trim(), clientCi: finalDraft.contractor1Ci, clientPhone: finalDraft.contractor1Phone,
+      contractor1Name: finalDraft.contractor1Name.trim(), contractor1Ci: finalDraft.contractor1Ci, contractor1Phone: finalDraft.contractor1Phone,
+      additionalContractors: finalDraft.additionalContractors, contractor2Name: finalDraft.contractor2Name, contractor2Ci: finalDraft.contractor2Ci, contractor2Phone: finalDraft.contractor2Phone, secondContractorName: finalDraft.contractor2Name, secondContractorCi: finalDraft.contractor2Ci,
+      eventType: finalDraft.eventType, eventDate: finalDraft.contractType === 'organizer' ? finalDraft.organizerDays[0].date : finalDraft.eventDate, startTime: finalDraft.startTime, durationHours: finalDraft.durationHours, roomId: finalDraft.contractType === 'organizer' ? finalDraft.organizerDays[0].roomId : finalDraft.roomId, roomName: finalDraft.contractType === 'organizer' ? finalDraft.organizerDays[0].roomName : finalDraft.roomName,
+      guaranteeBs: Number(finalDraft.guaranteeBs || 0), guaranteeStatus: finalDraft.guaranteeStatus || 'due', guestCount: Number(totals.guestCount || 0), estimatedTotalBs: totals.totalBs, totalBs: totals.totalBs,
+      packageId: finalDraft.packageId, packageName: finalDraft.packageName, packageVariantId: finalDraft.packageVariantId, packageVariantName: finalDraft.packageVariantName,
+      packagePricePerPersonBs: Number(finalDraft.pricePerPersonBs || 0), packageSnapshot: finalDraft.packageSnapshot,
+      contractDocumentSnapshot, contractDocumentVersion: contractDocumentSnapshot.version, status: mode === 'edit' ? reservation?.status || 'contracted' : 'contracted', contractedAt: reservation?.contractedAt || new Date().toISOString(), notes: finalDraft.notes,
     });
   };
   return createPortal(<div className="lincoln-contract-flow-backdrop"><section ref={dialogRef} tabIndex={-1} role="dialog" aria-modal="true" aria-labelledby="lincoln-contract-wizard-title" className="lincoln-contract-flow-modal">
     <header><div><small>{mode === 'convert' ? 'RESERVA CONFIRMADA' : 'CONTRATO'} · {reservation?.code || 'NUEVO'}</small><h2 id="lincoln-contract-wizard-title">{mode === 'edit' ? 'Editar contrato' : mode === 'create' ? 'Nuevo contrato' : 'Preparar contrato'}</h2><p>Completa la propuesta comercial y revisa el contrato y su anexo antes de formalizar.</p></div><button type="button" aria-label="Cerrar" onClick={onClose}>×</button></header>
-    <nav className="lincoln-contract-flow-steps">{[['1','Cliente y evento','Datos legales'],['2',draft.contractType === 'organizer' ? 'Salón y extras' : 'Paquete y servicios','Propuesta comercial'],['3','Pagos y condiciones','Acuerdos'],['4','Revisar y generar','Contrato y anexo']].map(([number,label,detail]) => <button type="button" key={number} className={step === Number(number) ? 'is-active' : step > Number(number) ? 'is-done' : ''} onClick={() => Number(number) <= step && setStep(Number(number))}><b>{step > Number(number) ? '✓' : number}</b><span><strong>{label}</strong><small>{detail}</small></span></button>)}</nav>
+    <nav className="lincoln-contract-flow-steps">{[['1','Cliente y evento','Datos legales'],['2',draft.contractType === 'organizer' ? 'Salón y extras' : 'Paquete y servicios','Propuesta comercial'],['3','Pagos y condiciones','Acuerdos'],['4','Revisar y generar','Contrato y anexo']].map(([number,label,detail]) => <button type="button" key={number} className={step === Number(number) ? 'is-active' : step > Number(number) ? 'is-done' : ''} onClick={() => Number(number) <= step && (Number(number) === 1 && draft.eventDays?.length && selectDay(0), setStep(Number(number)))}><b>{step > Number(number) ? '✓' : number}</b><span><strong>{label}</strong><small>{detail}</small></span></button>)}</nav>
     <div className="lincoln-contract-flow-body">
-      {step === 1 ? <section className="lincoln-contract-flow-section"><div className="lincoln-contract-flow-title"><small>PASO 1</small><h3>Datos que irán al contrato</h3><p>Completa los datos del cliente, los titulares y el evento antes de continuar.</p></div><div className="lincoln-contract-flow-grid"><Field label="Modalidad de contrato" wide><select value={draft.contractType || 'standard'} onChange={(e) => { const type=e.target.value; if (type === (draft.contractType || 'standard')) return; if ((draft.packageId || draft.organizerDays?.length) && !window.confirm('Cambiar modalidad reinicia la propuesta y sus extras. ¿Continuar?')) return; setDraft(current => ({ ...current, contractType:type, ...contractPackagePatch(null), extras:[], organizerDays:type === 'organizer' ? [{id:crypto.randomUUID(),date:current.eventDate,roomId:current.roomId,roomName:current.roomName,guestCount:Number(current.guestCount || 150),amountBs:suggestedOrganizerRate(current.guestCount || 150) || 0}] : [], guaranteeBs:type === 'organizer' ? 500 : current.guaranteeBs, clausesCustomized:false })); }}><option value="standard">Evento con paquete por persona</option><option value="organizer">Organizador · Alquiler de salón</option></select></Field>{mode !== 'convert' ? <Field label="Cliente registrado" wide><select value={draft.clientId || reservation?.clientId || ''} onChange={(e) => { const client = clients.find((row) => row.id === e.target.value); setDraft((current) => ({ ...current, clientId: e.target.value, ...(client ? { contractor1Name: client.fullName || client.name || '', contractor1Ci: client.ci || '', contractor1Phone: client.phone || client.mobile || '' } : {}) })); }}><option value="">Seleccionar cliente o completar titular</option>{clients.map((client) => <option key={client.id} value={client.id}>{client.fullName || client.name}</option>)}</select></Field> : null}<Field label="Contratante 1"><input value={draft.contractor1Name} onChange={(e) => set('contractor1Name', e.target.value)} /></Field><Field label="C.I. 1"><input value={draft.contractor1Ci} onChange={(e) => set('contractor1Ci', e.target.value)} /></Field><Field label="Contratante 2"><input value={draft.contractor2Name} onChange={(e) => set('contractor2Name', e.target.value)} /></Field><Field label="C.I. 2"><input value={draft.contractor2Ci} onChange={(e) => set('contractor2Ci', e.target.value)} /></Field><LincolnAdditionalContractors value={draft.additionalContractors} onChange={value => set('additionalContractors', value)} /><Field label="Tipo de evento"><input value={draft.eventType} onChange={(e) => set('eventType', e.target.value)} /></Field><Field label="Fecha"><input type="date" value={draft.eventDate} onChange={(e) => set('eventDate', e.target.value)} /></Field><Field label="Hora"><input type="time" value={draft.startTime} onChange={(e) => set('startTime', e.target.value)} /></Field><Field label="Duración (h)"><input type="number" min="1" value={draft.durationHours} onChange={(e) => set('durationHours', toNumber(e.target.value))} /></Field><Field label="Salón"><select value={draft.roomId || ''} onChange={(e) => { const room = rooms.find((row) => row.id === e.target.value); setDraft((current) => ({ ...current, roomId: e.target.value, roomName: room?.name || '' })); }}><option value="">{draft.roomName || 'Seleccionar salón'}</option>{rooms.map((room) => <option key={room.id} value={room.id}>{room.name}</option>)}</select></Field><Field label="Invitados"><input type="number" min="1" value={draft.guestCount} onChange={(e) => set('guestCount', toNumber(e.target.value))} /></Field></div></section> : null}
+      {step === 1 ? <section className="lincoln-contract-flow-section"><div className="lincoln-contract-flow-title"><small>PASO 1</small><h3>Datos que irán al contrato</h3><p>Completa los datos del cliente, los titulares y el evento antes de continuar.</p></div><div className="lincoln-contract-flow-grid"><Field label="Modalidad de contrato" wide><select value={draft.contractType || 'standard'} onChange={(e) => { const type=e.target.value; if (type === (draft.contractType || 'standard')) return; if ((draft.packageId || draft.organizerDays?.length) && !window.confirm('Cambiar modalidad reinicia la propuesta y sus extras. ¿Continuar?')) return; setDraft(current => ({ ...current, contractType:type, ...contractPackagePatch(null), extras:[], eventDays:[], organizerDays:type === 'organizer' ? [{id:crypto.randomUUID(),date:current.eventDate,roomId:current.roomId,roomName:current.roomName,guestCount:Number(current.guestCount || 150),amountBs:suggestedOrganizerRate(current.guestCount || 150) || 0}] : [], guaranteeBs:type === 'organizer' ? 500 : current.guaranteeBs, clausesCustomized:false })); }}><option value="standard">Evento con paquete por persona</option><option value="organizer">Organizador · Alquiler de salón</option></select></Field>{mode !== 'convert' ? <Field label="Cliente registrado" wide><select value={draft.clientId || reservation?.clientId || ''} onChange={(e) => { const client = clients.find((row) => row.id === e.target.value); setDraft((current) => ({ ...current, clientId: e.target.value, ...(client ? { contractor1Name: client.fullName || client.name || '', contractor1Ci: client.ci || '', contractor1Phone: client.phone || client.mobile || '' } : {}) })); }}><option value="">Seleccionar cliente o completar titular</option>{clients.map((client) => <option key={client.id} value={client.id}>{client.fullName || client.name}</option>)}</select></Field> : null}<Field label="Contratante 1"><input value={draft.contractor1Name} onChange={(e) => set('contractor1Name', e.target.value)} /></Field><Field label="C.I. 1"><input value={draft.contractor1Ci} onChange={(e) => set('contractor1Ci', e.target.value)} /></Field><Field label="Contratante 2"><input value={draft.contractor2Name} onChange={(e) => set('contractor2Name', e.target.value)} /></Field><Field label="C.I. 2"><input value={draft.contractor2Ci} onChange={(e) => set('contractor2Ci', e.target.value)} /></Field><LincolnAdditionalContractors value={draft.additionalContractors} onChange={value => set('additionalContractors', value)} /><Field label="Tipo de evento"><input value={draft.eventType} onChange={(e) => set('eventType', e.target.value)} /></Field><Field label="Fecha"><input type="date" value={draft.eventDate} onChange={(e) => set('eventDate', e.target.value)} /></Field><Field label="Hora"><input type="time" value={draft.startTime} onChange={(e) => set('startTime', e.target.value)} /></Field><Field label="Duración (h)"><input type="number" min="1" value={draft.durationHours} onChange={(e) => set('durationHours', toNumber(e.target.value))} /></Field><Field label="Salón"><select value={draft.roomId || ''} onChange={(e) => { const room = rooms.find((row) => row.id === e.target.value); setDraft((current) => ({ ...current, roomId: e.target.value, roomName: room?.name || '' })); }}><option value="">{draft.roomName || 'Seleccionar salón'}</option>{rooms.map((room) => <option key={room.id} value={room.id}>{room.name}</option>)}</select></Field><Field label="Invitados"><input type="number" min="1" value={draft.guestCount} onChange={(e) => set('guestCount', toNumber(e.target.value))} /></Field></div></section> : null}
       {step === 2 && draft.contractType !== 'organizer' ? <section className="lincoln-contract-flow-section">
         <div className="lincoln-contract-flow-title"><small>PASO 2 DE 4 · PROPUESTA</small><h3>Elige el paquete que irá en el contrato</h3><p>Activa uno o varios niveles y distribuye los invitados, por ejemplo 70 Jóvenes y 80 Adultos.</p></div>
+        <LincolnEventDaysPicker draft={draft} days={dayTabs} activeIndex={activeDayIndex} rooms={rooms} onSelect={selectDay} onAdd={addDay} onRemove={removeDay} onChange={set} />
         <div className="lincoln-contract-package-picker">{activePackages.map((pkg) => { const variants = Array.isArray(pkg.variants) && pkg.variants.length ? pkg.variants.filter((variant) => variant?.status !== 'inactive') : [{ name: 'BASE', pricePerPersonBs: pkg.pricePerPersonBs }]; const selected = String(pkg.id) === String(draft.packageId); return <button type="button" key={pkg.id} className={selected ? 'is-selected' : ''} onClick={() => choosePackage(pkg)}><span>{selected ? '✓ Seleccionado' : 'Seleccionar'}</span><strong>{pkg.name}</strong><small>{pkg.roomName || 'Todos los salones'} · mínimo {pkg.minimumGuests || 0} personas</small><div>{variants.map((variant) => <em key={variant.id || variant.name}>{variant.name} <b>{contractMoney(variant.pricePerPersonBs)}</b></em>)}</div></button>; })}{!activePackages.length ? <div className="lincoln-contract-picker-empty"><strong>No hay paquetes activos</strong><span>Crea o activa una plantilla desde el módulo Paquetes.</span></div> : null}</div>
-        <div className="lincoln-contract-proposal-head"><div><span>Paquete</span><strong>{draft.packageName || 'SIN PAQUETE'}</strong><small>{totals.guestCount || 0} invitados contratados</small></div><div><span>Subtotal del paquete</span><strong>{contractMoney(totals.baseBs)}</strong></div><div><span>Total con extras</span><strong>{contractMoney(totals.totalBs)}</strong></div></div>
+        <div className="lincoln-contract-proposal-head"><div><span>Paquete</span><strong>{draft.packageName || 'SIN PAQUETE'}</strong><small>{activeDayTotals.guestCount || 0} invitados contratados</small></div><div><span>Subtotal del paquete</span><strong>{contractMoney(activeDayTotals.baseBs)}</strong></div><div><span>{draft.eventDays?.length > 1 ? 'Total de esta fecha' : 'Total con extras'}</span><strong>{contractMoney(activeDayTotals.totalBs)}</strong></div></div>
         {draft.pricingGroups?.length ? <div className="lincoln-contract-pricing-groups">{draft.pricingGroups.map((group) => <article key={group.id} className={group.selected !== false ? 'is-selected' : ''}>
           <label className="is-toggle"><input type="checkbox" checked={group.selected !== false} onChange={(e) => updatePricingGroup(group.id, { selected: e.target.checked })} /><strong>{group.name}</strong></label>
           <label><span>Invitados</span><input type="number" min="0" value={group.guestCount} disabled={group.selected === false} onChange={(e) => updatePricingGroup(group.id, { guestCount: toNumber(e.target.value) })} /></label>
@@ -706,16 +759,16 @@ function ContractConversionModal({ reservation, packages = [], rooms = [], clien
           <b>{contractMoney(Number(group.guestCount || 0) * Number(group.pricePerPersonBs || 0))}</b>
         </article>)}</div> : null}
         <div className="lincoln-contract-proposal-cols">
-          <ContractServicesEditor services={draft.services} groups={activePricingGroups} onChange={services => setDraft(current => ({ ...current, services }))} onToggle={(id, variantId) => toggleLineVariant('services', id, variantId)} />
+          <ContractServicesEditor key={activeDayIndex} services={draft.services} groups={activePricingGroups} onChange={services => setDraft(current => ({ ...current, services }))} onToggle={(id, variantId) => toggleLineVariant('services', id, variantId)} />
           <article className="lincoln-contract-choice-table is-extras"><header><div><h4>Extras disponibles</h4><p>Elige para quién aplica cada adicional.</p></div><span>{draft.extras.filter((line) => line.selected).length} elegidos</span></header>{activePricingGroups.length ? <div className="lincoln-contract-choice-head" style={{ '--choice-groups': activePricingGroups.length }}><strong>Extra y precio</strong>{activePricingGroups.map((group) => <b key={group.id}>{group.name}</b>)}</div> : null}{draft.extras.filter(line=>!line.custom).length ? draft.extras.filter(line=>!line.custom).map((line) => <div className="lincoln-contract-choice-row" style={{ '--choice-groups': activePricingGroups.length }} key={line.id}><span><b>{line.costMode === 'per_person' ? 'POR PERSONA' : 'POR EVENTO'}</b><strong>{line.description}</strong><label className="is-price"><small>Bs</small><input type="number" min="0" step="0.01" value={line.unitCostBs} onChange={(e) => updateExtra(line.id, { unitCostBs: toNumber(e.target.value) })} /></label></span>{activePricingGroups.map((group) => <label key={group.id} title={`${line.description} · ${group.name}`}><input type="checkbox" checked={lineAppliesToVariant(line, group.variantId)} onChange={() => toggleLineVariant('extras', line.id, group.variantId)} /><i>✓</i></label>)}</div>) : <p className="is-empty">Este paquete no tiene extras configurados.</p>}</article>
         </div>
       </section> : null}
-      {step === 2 && draft.contractType !== 'organizer' ? <div className="lincoln-contract-flow-section"><ContractCustomExtras draft={draft} onChange={setDraft} /></div> : null}
+      {step === 2 && draft.contractType !== 'organizer' ? <div className="lincoln-contract-flow-section"><ContractCustomExtras key={activeDayIndex} draft={draft} onChange={setDraft} /></div> : null}
       {step === 2 && draft.contractType === 'organizer' ? <OrganizerProposal draft={draft} rooms={rooms} onChange={setDraft} /> : null}
-      {step === 3 ? <section className="lincoln-contract-flow-section"><div className="lincoln-contract-flow-title"><small>PASO 3</small><h3>Condiciones y cláusulas</h3><p>Los montos permanecen separados para no mezclar servicio y garantía.</p></div>{draft.contractType === 'organizer' ? <p className="lincoln-organizer-hint">Anticipo de referencia: {contractMoney(totals.totalBs / 2)} (50%). <button type="button" onClick={() => set('advanceBs', Math.round(totals.totalBs * 50) / 100)}>Aplicar anticipo 50%</button></p> : null}<p className="lincoln-organizer-hint">Al guardar, el anticipo pendiente se registra como ingreso en Caja Lincoln y genera su recibo. Los pagos existentes se conservan y no se duplican.</p><div className="lincoln-contract-condition-grid"><Field label="Forma de pago del anticipo"><select value={draft.advanceMethod || 'cash'} onChange={e=>set('advanceMethod',e.target.value)}><option value="cash">Efectivo</option><option value="transfer">Transferencia</option><option value="qr">QR</option></select></Field><Field label="Destino del anticipo"><input value={draft.advanceDestination || 'CAJA CHICA'} onChange={e=>set('advanceDestination',e.target.value)}/></Field><Field label="Anticipo / a cuenta Bs"><input type="number" min="0" step="0.01" value={draft.advanceBs} onChange={(e) => set('advanceBs', toNumber(e.target.value))} /></Field><Field label="Garantía Bs"><input type="number" min="0" step="0.01" value={draft.guaranteeBs} onChange={(e) => set('guaranteeBs', toNumber(e.target.value))} /></Field><Field label="Estado de garantía"><select value={draft.guaranteeStatus || 'due'} onChange={(e) => set('guaranteeStatus', e.target.value)}><option value="due">DEBE</option><option value="paid">PAGADO</option></select></Field>{String(draft.guaranteeStatus || 'due') === 'paid' && Number(draft.guaranteeBs || 0) > 0 ? <><Field label="Forma de pago garantía"><select value={draft.guaranteeMethod || draft.advanceMethod || 'cash'} onChange={(e) => set('guaranteeMethod', e.target.value)}><option value="cash">Efectivo</option><option value="transfer">Transferencia</option><option value="qr">QR</option></select></Field><Field label="Destino de la garantía"><input value={draft.guaranteeDestination || draft.advanceDestination || 'CAJA CHICA'} onChange={(e) => set('guaranteeDestination', e.target.value)} /></Field></> : null}<LincolnDiscountFields draft={draft} onChange={set} baseBs={totals.baseBs} /><Field label="Saldo antes del evento (días)"><input type="number" min="0" value={draft.balanceDueDays} onChange={(e) => set('balanceDueDays', toNumber(e.target.value))} /></Field></div><div className="lincoln-contract-clause-editor">{(draft.clausesCustomized ? draft.clauses : contractDefaultClauses(draft)).map((clause,index) => <label key={index}><span>Cláusula {index + 1}</span><textarea value={clause} onChange={(e) => setDraft((current) => ({ ...current, clausesCustomized: true, clauses: (current.clausesCustomized ? current.clauses : contractDefaultClauses(current)).map((item,i) => i === index ? e.target.value : item) }))} /></label>)}</div><Field label="Observaciones / acuerdos" wide><textarea value={draft.notes} onChange={(e) => set('notes', e.target.value)} /></Field></section> : null}
+      {step === 3 ? <section className="lincoln-contract-flow-section"><div className="lincoln-contract-flow-title"><small>PASO 3</small><h3>Condiciones y cláusulas</h3><p>Los montos permanecen separados para no mezclar servicio y garantía.</p></div>{draft.contractType === 'organizer' ? <p className="lincoln-organizer-hint">Anticipo de referencia: {contractMoney(totals.totalBs / 2)} (50%). <button type="button" onClick={() => set('advanceBs', Math.round(totals.totalBs * 50) / 100)}>Aplicar anticipo 50%</button></p> : null}<p className="lincoln-organizer-hint">Al guardar, el anticipo pendiente se registra como ingreso en Caja Lincoln y genera su recibo. Los pagos existentes se conservan y no se duplican.</p><div className="lincoln-contract-condition-grid"><Field label="Forma de pago del anticipo"><select value={draft.advanceMethod || 'cash'} onChange={e=>set('advanceMethod',e.target.value)}><option value="cash">Efectivo</option><option value="transfer">Transferencia</option><option value="qr">QR</option></select></Field><Field label="Destino del anticipo"><input value={draft.advanceDestination || 'CAJA CHICA'} onChange={e=>set('advanceDestination',e.target.value)}/></Field><Field label="Anticipo / a cuenta Bs"><input type="number" min="0" step="0.01" value={draft.advanceBs} onChange={(e) => set('advanceBs', toNumber(e.target.value))} /></Field><Field label="Garantía Bs"><input type="number" min="0" step="0.01" value={draft.guaranteeBs} onChange={(e) => set('guaranteeBs', toNumber(e.target.value))} /></Field><Field label="Estado de garantía"><select value={draft.guaranteeStatus || 'due'} onChange={(e) => set('guaranteeStatus', e.target.value)}><option value="due">DEBE</option><option value="paid">PAGADO</option></select></Field>{String(draft.guaranteeStatus || 'due') === 'paid' && Number(draft.guaranteeBs || 0) > 0 ? <><Field label="Forma de pago garantía"><select value={draft.guaranteeMethod || draft.advanceMethod || 'cash'} onChange={(e) => set('guaranteeMethod', e.target.value)}><option value="cash">Efectivo</option><option value="transfer">Transferencia</option><option value="qr">QR</option></select></Field><Field label="Destino de la garantía"><input value={draft.guaranteeDestination || draft.advanceDestination || 'CAJA CHICA'} onChange={(e) => set('guaranteeDestination', e.target.value)} /></Field></> : null}{draft.eventDays?.length > 1 ? <p>Descuentos de las fechas: <strong>{contractMoney(totals.discountBs)}</strong></p> : <LincolnDiscountFields draft={draft} onChange={set} baseBs={totals.baseBs} />}<Field label="Saldo antes del evento (días)"><input type="number" min="0" value={draft.balanceDueDays} onChange={(e) => set('balanceDueDays', toNumber(e.target.value))} /></Field></div><div className="lincoln-contract-clause-editor">{(draft.clausesCustomized ? draft.clauses : contractDefaultClauses(draft)).map((clause,index) => <label key={index}><span>Cláusula {index + 1}</span><textarea value={clause} onChange={(e) => setDraft((current) => ({ ...current, clausesCustomized: true, clauses: (current.clausesCustomized ? current.clauses : contractDefaultClauses(current)).map((item,i) => i === index ? e.target.value : item) }))} /></label>)}</div><Field label="Observaciones / acuerdos" wide><textarea value={draft.notes} onChange={(e) => set('notes', e.target.value)} /></Field></section> : null}
       {step === 4 ? <section className="lincoln-contract-flow-section is-document"><div className="lincoln-contract-flow-title"><small>PASO 4</small><h3>Vista previa del documento</h3><p>Así quedará congelado el contrato y su hoja de costos.</p></div><ContractDocumentSheet document={{ ...draft, guestCount: totals.guestCount, clauses: draft.clausesCustomized ? draft.clauses : contractDefaultClauses({ ...draft, guestCount: totals.guestCount }), totals }} compact /></section> : null}
     </div>
-    <footer><button type="button" className="is-secondary" onClick={step === 1 ? onClose : goBack}>{step === 1 ? 'Cancelar' : '← Atrás'}</button><div><span>Total: <b>{contractMoney(totals.totalBs)}</b></span>{step < 4 ? <button type="button" onClick={goNext}>Siguiente →</button> : <button type="button" disabled={saving} onClick={confirm}>{saving ? 'Guardando contrato...' : mode === 'edit' ? 'Guardar contrato' : 'Confirmar contrato'}</button>}</div></footer>
+    <footer><button type="button" className="is-secondary" onClick={step === 1 ? onClose : goBack}>{step === 1 ? 'Cancelar' : '← Atrás'}</button><div><span>{draft.eventDays?.length > 1 ? 'Total contrato' : 'Total'}: <b>{contractMoney(totals.totalBs)}</b></span>{step < 4 ? <button type="button" onClick={goNext}>Siguiente →</button> : <button type="button" disabled={saving} onClick={confirm}>{saving ? 'Guardando contrato...' : mode === 'edit' ? 'Guardar contrato' : 'Confirmar contrato'}</button>}</div></footer>
   </section></div>, document.body);
 }
 
@@ -799,6 +852,7 @@ function CommercialRecordDetailModal({ kind, record, state, initialSection = 'su
             <article><span>Paquete</span><strong>{record?.packageName || 'Sin definir'}</strong><small>{record?.packageVariantName || 'Sin nivel'}</small></article>
             <article><span>Estado comercial</span><strong>{statusLabel(record?.status)}</strong><small>{isReservation ? (reservationPaid > 0 ? 'Reserva concretada · bloquea fecha' : 'Interesado · no bloquea fecha') : 'Documento contractual formalizado'}</small></article>
           </section>
+          {lincolnEventDays(record).length > 1 ? <section className="lincoln-commercial-detail-grid" aria-label="Fechas contratadas">{lincolnEventDays(record).map(day=><article key={day.id}><span>{formatDate(day.eventDate)} · {day.startTime}</span><strong>{day.packageName}</strong><small>{day.roomName} · {day.guestCount} invitados · {formatBs(lincolnPackageDayTotals(day).totalBs)}</small></article>)}</section> : null}
           {record?.notes ? <section className="lincoln-commercial-detail-notes"><span>Observaciones y acuerdos</span><p>{record.notes}</p></section> : null}
         </> : null}
         {section === 'economic' ? <>
@@ -829,7 +883,7 @@ function CommercialRecordDetailModal({ kind, record, state, initialSection = 'su
 
 function LinconPanelView({ state, onNavigate }) {
   const today = new Date().toISOString().slice(0, 10);
-  const upcoming = state.events
+  const upcoming = state.events.flatMap(organizerEventDays)
     .filter((event) => String(event.eventDate ?? '') >= today && event.status !== 'cancelled')
     .sort((a, b) => String(a.eventDate).localeCompare(String(b.eventDate)))
     .slice(0, 6);
@@ -848,7 +902,7 @@ function LinconPanelView({ state, onNavigate }) {
         <article className="lincoln-card">
           <header><div><small>Operación</small><h2>Próximos eventos</h2></div><button type="button" onClick={() => onNavigate('comercial')}>Ver contratos</button></header>
           {upcoming.length ? upcoming.map((event) => (
-            <button type="button" className="lincoln-list-row" key={event.id} onClick={() => onNavigate('comercial')}>
+            <button type="button" className="lincoln-list-row" key={`${event.id}:${event.eventDayId || event.organizerDayId || ''}`} onClick={() => onNavigate('comercial')}>
               <span><strong>{formatDate(event.eventDate)}</strong><small>{event.startTime || 'Hora pendiente'}</small></span>
               <span><strong>{event.clientName || 'Sin cliente'}</strong><small>{event.eventType || 'Evento'}</small></span>
               <span><strong>{event.roomName || 'Sin salón'}</strong><small>{statusLabel(event.status)}</small></span>

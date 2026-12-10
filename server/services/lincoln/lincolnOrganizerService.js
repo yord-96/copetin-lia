@@ -1,9 +1,12 @@
+import { normalizeLincolnMultiDayEvent } from './lincolnEventDaysService.js';
 import { organizerTotals } from '../../../shared/lincolnOrganizerContract.js';
 import { normalizeLincolnContractDocument } from './lincolnContractDocumentService.js';
 import { getLincolnReservationAvailability } from './lincolnReservationService.js';
 
 export const normalizeOrganizerEvent = (payload, state, { excludeEventId = '', excludeReservationId = '' } = {}) => {
   if ((payload.contractType || payload.contractDocumentSnapshot?.contractType) !== 'organizer') {
+    const multiDay = normalizeLincolnMultiDayEvent(payload,state,{excludeEventId,excludeReservationId});
+    if (multiDay) return multiDay;
     if (!payload.contractDocumentSnapshot) return payload;
     const document = normalizeLincolnContractDocument(payload);
     if (!(document.totals.baseBs > 0)) return payload;

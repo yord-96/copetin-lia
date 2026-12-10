@@ -86,7 +86,7 @@ export const buildLincolnAgendaItems = (state = {}) => {
     kind: 'event',
     eventDate: dateKey(row.eventDate),
     status: row.status,
-    key: `event:${row.id}${row.organizerDayId ? `:${row.organizerDayId}` : ''}`,
+    key: `event:${row.id}${(row.organizerDayId || row.eventDayId) ? `:${row.organizerDayId || row.eventDayId}` : ''}`,
   }));
 
   const reservationItems = (Array.isArray(state.reservations) ? state.reservations : [])

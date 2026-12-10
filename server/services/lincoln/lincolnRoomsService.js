@@ -1,3 +1,4 @@
+import { organizerEventDays } from '../../../shared/lincolnOrganizerContract.js';
 import { getLincolnStateSnapshot } from '../../storage/lincolnStateStore.js';
 
 const normalize = (value) => String(value ?? '').trim().toLowerCase();
@@ -35,7 +36,7 @@ export const getLincolnRoomsOverview = async ({ query = '', status = 'all' } = {
   const snapshot = await getLincolnStateSnapshot();
   const state = snapshot.state ?? {};
   const rooms = Array.isArray(state.rooms) ? state.rooms : [];
-  const events = Array.isArray(state.events) ? state.events : [];
+  const events = (Array.isArray(state.events) ? state.events : []).flatMap(organizerEventDays);
   const normalizedQuery = normalize(query);
   const normalizedStatus = normalize(status || 'all');
   const today = todayKey();
