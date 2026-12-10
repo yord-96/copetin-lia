@@ -358,6 +358,24 @@ export function getProjectedInventoryAvailability({
 
   summaries.forEach((summary) => {
     if (!summary.stockControlled) return;
+    if (targetPeriod) {
+      // Reservations on different days reuse the same physical stock. Count the
+      // maximum simultaneous occupancy, not every booking touching the range.
+      const changes = new Map();
+      for (const record of summary.hardReservedQtyRecords) {
+        const start = Math.max(targetPeriod.start, dateTimeValue(record.startDate, record.startTime, '00:00'));
+        const end = Math.min(targetPeriod.end, dateTimeValue(record.endDate, record.endTime, '23:59'));
+        if (end < start) continue;
+        changes.set(start, (changes.get(start) || 0) + record.quantity);
+        changes.set(end + 1, (changes.get(end + 1) || 0) - record.quantity);
+      }
+      let occupied = 0, peak = 0;
+      for (const [, delta] of [...changes].sort((a,b) => a[0] - b[0])) {
+        occupied += delta;
+        peak = Math.max(peak, occupied);
+      }
+      summary.hardReservedQty = peak;
+    }
     // Lavado/mantenimiento ya no es una causa operativa de indisponibilidad.
     // El stock fisico (totalStock) ya descuenta danos/faltantes y las reservas
     // son la unica ocupacion temporal que debe restarse de la disponibilidad.
