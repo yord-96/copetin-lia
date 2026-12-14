@@ -969,7 +969,7 @@ const fetchFullServerContract = async (identifier, reason = 'contract-full-load'
     rememberServerRevision(payload.revision);
   }
 
-  const isTransientDocumentsHistoryLoad = ['documents-history', 'edit-contract', 'orders-items-report'].includes(reason);
+  const isTransientDocumentsHistoryLoad = ['documents-history', 'edit-contract', 'orders-items-report', 'contract-movement'].includes(reason);
 
   if (!isTransientDocumentsHistoryLoad) {
     const localSnapshot = await exportLocalCollections(['contracts']);
@@ -1007,7 +1007,7 @@ const fetchFullServerRental = async (identifier, reason = 'rental-full-load') =>
   }
 
   const cachedRental = readFreshFullRecordCache(fullRentalCache, requestedId);
-  if (cachedRental) return cachedRental;
+  if (cachedRental && reason !== 'contract-movement') return cachedRental;
   if (fullRentalRequests.has(requestedId)) return fullRentalRequests.get(requestedId);
 
   const requestPromise = (async () => {
@@ -1032,7 +1032,7 @@ const fetchFullServerRental = async (identifier, reason = 'rental-full-load') =>
     rememberServerRevision(payload.revision);
   }
 
-  const isTransientEditRentalLoad = ['edit-contract', 'orders-items-report'].includes(reason);
+  const isTransientEditRentalLoad = ['edit-contract', 'orders-items-report', 'contract-movement'].includes(reason);
 
   if (!isTransientEditRentalLoad) {
     const localSnapshot = await exportLocalCollections(['rentals']);

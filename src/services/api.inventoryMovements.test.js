@@ -33,3 +33,29 @@ test('stock movement client posts only the operation and preserves its retry ide
     assert.equal(local.deliveries[0].id, 'keep');
   } finally { globalThis.window = originalWindow; globalThis.fetch = originalFetch; }
 });
+
+test('Movimiento vuelve a consultar la orden al reabrir y rechaza resúmenes', async () => {
+  const originalWindow = globalThis.window;
+  const originalFetch = globalThis.fetch;
+  globalThis.window = { location: { hostname: 'tucopetin.test', protocol: 'https:' } };
+  let calls = 0;
+  globalThis.fetch = async (url, options) => {
+    assert.equal(url, '/__copetin_db/rentals/movement-test');
+    assert.equal(options.cache, 'no-store');
+    calls++;
+    return Response.json({ rental: {
+      id: 'movement-test', _summaryOnly: calls === 3,
+      operational: { inventoryStatus: calls === 1 ? 'pendiente' : 'salio' },
+    } });
+  };
+  try {
+    const { api } = await import('./api.js');
+    const open = () => api.rentals.getFull('movement-test', 'contract-movement');
+    assert.equal((await open()).operational.inventoryStatus, 'pendiente');
+    assert.equal((await open()).operational.inventoryStatus, 'salio');
+    await assert.rejects(open(), /resumen/);
+  } finally {
+    globalThis.window = originalWindow;
+    globalThis.fetch = originalFetch;
+  }
+});

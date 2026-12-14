@@ -1438,6 +1438,7 @@ const EMPTY_CATEGORY_FORM = {
 
 function InventoryDashboardSection({
   activeModule = 'inventario',
+  onCloseMovement,
   items = [],
   combos = [],
   categories = [],
@@ -1603,7 +1604,7 @@ function InventoryDashboardSection({
 
   const openInventorySingleOrderDocument = async (row) => {
     try {
-      const operationDate = inventoryOperationDateFrom
+      const operationDate = singleMovement ? row.deliveryDate || row.pickupDate : inventoryOperationDateFrom
         || inventoryOperationDateTo
         || row.deliveryDate
         || row.pickupDate;
@@ -1678,6 +1679,8 @@ function InventoryDashboardSection({
   const isProductsModule = activeModule === 'inventario_productos';
   const isCombosModule = activeModule === 'inventario_combos';
   const isCategoriesModule = activeModule === 'inventario_categorias';
+  const singleMovement = activeModule === 'contract-movement';
+  const [savingReady, setSavingReady] = useState(false);
   const isMovementsModule = activeModule === 'inventario_movimientos';
   const isMaintenanceModule = activeModule === 'inventario_mantenimiento';
   const isAdjustModule = activeModule === 'inventario_ajustes';
@@ -1984,7 +1987,7 @@ function InventoryDashboardSection({
     : 'Controla tu stock en tiempo real';
 
   useEffect(() => {
-    if (isMovementsModule || isMaintenanceModule || isAdjustModule || isCategoriesModule || isCombosModule) return;
+    if (singleMovement || isMovementsModule || isMaintenanceModule || isAdjustModule || isCategoriesModule || isCombosModule) return;
     writeStoredProductFilters({
       query,
       page,
@@ -2004,6 +2007,7 @@ function InventoryDashboardSection({
     stockFilter,
     controlFilter,
     sortFilter,
+    singleMovement,
     isMovementsModule,
     isMaintenanceModule,
     isAdjustModule,
@@ -4863,7 +4867,12 @@ function InventoryDashboardSection({
           inventoryStatus,
         },
       }));
-      await onUpdateOrderOperational?.({ id: row.rentalId, inventoryStatus });
+      setSavingReady(true);
+      try {
+        await onUpdateOrderOperational?.({ id: row.rentalId, inventoryStatus });
+      } finally {
+        setSavingReady(false);
+      }
       showMessage(
         inventoryStatus === 'salio'
           ? `Salida registrada para ${row.orderCode}.`
@@ -5398,6 +5407,40 @@ function InventoryDashboardSection({
     </div>
   );
 
+  const savingMovement = savingReady || isSavingDispatchReview || isReceiving;
+  const renderProcess = row => (
+    <div className="inventory-ops-process" aria-label={`Proceso de inventario para ${row.contractCode}`}>
+      <button
+        type="button"
+        className={`inventory-ops-check ${['confirmado', 'salio', 'devuelto'].includes(row.inventoryStatus) ? 'done' : ''}`}
+        disabled={(singleMovement && savingMovement) || !row.canConfirmInventory || ['confirmado', 'salio', 'devuelto'].includes(row.inventoryStatus)}
+        onClick={() => handleInventoryOrderAction({ ...row, inventoryAction: 'ready' })}
+      >
+        <span aria-hidden="true">{['confirmado', 'salio', 'devuelto'].includes(row.inventoryStatus) ? '✓' : ''}</span>
+        Alistado
+      </button>
+      <button
+        type="button"
+        className={`inventory-ops-check ${['salio', 'devuelto'].includes(row.inventoryStatus) ? 'done' : ''}`}
+        disabled={(singleMovement && savingMovement) || !row.canConfirmInventory || row.inventoryStatus !== 'confirmado'}
+        onClick={() => handleInventoryOrderAction({ ...row, inventoryAction: 'dispatch' })}
+      >
+        <span aria-hidden="true">{['salio', 'devuelto'].includes(row.inventoryStatus) ? '✓' : ''}</span>
+        Salió
+      </button>
+      <button
+        type="button"
+        className={`inventory-ops-check ${row.inventoryStatus === 'devuelto' ? 'done' : row.clientPendingPickup ? 'pending-client' : ''}`}
+        style={row.clientPendingPickup ? { borderColor: '#f59e0b', background: '#fff7ed', color: '#b45309' } : undefined}
+        disabled={(singleMovement && savingMovement) || !row.canConfirmInventory || row.inventoryStatus !== 'salio'}
+        onClick={() => handleInventoryOrderAction({ ...row, inventoryAction: 'return' })}
+      >
+        <span aria-hidden="true">{row.inventoryStatus === 'devuelto' ? '✓' : row.clientPendingPickup ? '◐' : ''}</span>
+        {row.clientPendingPickup ? 'Volvió parcial' : 'Volvió'}
+      </button>
+    </div>
+  );
+
   if (isMaintenanceModule) {
     return (
       <section className={`inventory-maintenance-workspace ${moduleViewClass}`}>
@@ -5432,7 +5475,38 @@ function InventoryDashboardSection({
   }
 
   return (
-    <section className={`panel inventory-dashboard ${moduleViewClass}`}>
+    <section className={singleMovement ? "contract-movement-host" : `panel inventory-dashboard ${moduleViewClass}`} style={singleMovement ? {display:"contents"} : undefined}>
+      {singleMovement ? (
+        !dispatchReviewModal && !receivingModal && !documentPreview && (
+          <div className="orders-modal-backdrop" onClick={savingMovement ? undefined : onCloseMovement}>
+            <section className="orders-modal" role="dialog" aria-modal="true" aria-label="Movimiento de inventario"
+              style={{width:'min(640px, 94vw)', display:'block', overflowY:'auto'}} onClick={event => event.stopPropagation()}>
+              <header className="orders-modal-head">
+                <div><h3>Movimiento · Contrato {contracts[0]?.contractCode}</h3>
+                  <p>{contracts[0]?.customerName} · {rentals[0]?.orderCode}</p></div>
+                <button type="button" className="orders-modal-close" aria-label="Cerrar" onClick={onCloseMovement} disabled={savingMovement}>×</button>
+              </header>
+              <div style={{padding:'1rem', display:'grid', gap:'1rem'}}>
+                {prepOrderRows.length === 0 && <p>La orden ya no está activa.</p>}
+                {prepOrderRows.map(row => (
+                  <div key={row.id} style={{display:'grid', gap:'0.85rem'}}>
+                    <strong>{row.clientPendingPickup ? 'Retorno parcial' : row.inventoryStatusText} · {row.itemsText}</strong>
+                    <div>{row.deliveryLabel} {row.deliveryDate && formatDateTime(row.deliveryDate).split(',')[0]} · {row.deliveryWindow}</div>
+                    <div>Recojo {row.pickupDate && formatDateTime(row.pickupDate).split(',')[0]} · {row.pickupWindow}</div>
+                    {row.revisionAlert && <strong>Revisar cambios nuevos</strong>}
+                    {['partial','pending_extra'].includes(row.dispatchReview?.status) && <strong>Salida parcial</strong>}
+                    {renderProcess(row)}
+                    {onPrintInventoryWeekDocument && <button type="button" className="ghost-button" disabled={savingMovement}
+                      onClick={() => openInventorySingleOrderDocument(row)}>Imprimir</button>}
+                  </div>
+                ))}
+                {savingMovement ? <p role="status">{returnProcessingMessage || 'Guardando movimiento…'}</p>
+                  : feedback && <p role="status" className={feedbackType === 'error' ? 'status error' : 'status'}>{feedback}</p>}
+              </div>
+            </section>
+          </div>
+        )
+      ) : <>
       <header className="inventory-header">
         <div>
           <h2>{moduleTitle}</h2>
@@ -5697,36 +5771,7 @@ function InventoryDashboardSection({
                       >
                         Imprimir
                       </button>
-                      <div className="inventory-ops-process" aria-label={`Proceso de inventario para ${row.contractCode}`}>
-                        <button
-                          type="button"
-                          className={`inventory-ops-check ${['confirmado', 'salio', 'devuelto'].includes(row.inventoryStatus) ? 'done' : ''}`}
-                          disabled={!row.canConfirmInventory || ['confirmado', 'salio', 'devuelto'].includes(row.inventoryStatus)}
-                          onClick={() => handleInventoryOrderAction({ ...row, inventoryAction: 'ready' })}
-                        >
-                          <span aria-hidden="true">{['confirmado', 'salio', 'devuelto'].includes(row.inventoryStatus) ? '✓' : ''}</span>
-                          Alistado
-                        </button>
-                        <button
-                          type="button"
-                          className={`inventory-ops-check ${['salio', 'devuelto'].includes(row.inventoryStatus) ? 'done' : ''}`}
-                          disabled={!row.canConfirmInventory || row.inventoryStatus !== 'confirmado'}
-                          onClick={() => handleInventoryOrderAction({ ...row, inventoryAction: 'dispatch' })}
-                        >
-                          <span aria-hidden="true">{['salio', 'devuelto'].includes(row.inventoryStatus) ? '✓' : ''}</span>
-                          Salió
-                        </button>
-                        <button
-                          type="button"
-                          className={`inventory-ops-check ${row.inventoryStatus === 'devuelto' ? 'done' : row.clientPendingPickup ? 'pending-client' : ''}`}
-                          style={row.clientPendingPickup ? { borderColor: '#f59e0b', background: '#fff7ed', color: '#b45309' } : undefined}
-                          disabled={!row.canConfirmInventory || row.inventoryStatus !== 'salio'}
-                          onClick={() => handleInventoryOrderAction({ ...row, inventoryAction: 'return' })}
-                        >
-                          <span aria-hidden="true">{row.inventoryStatus === 'devuelto' ? '✓' : row.clientPendingPickup ? '◐' : ''}</span>
-                          {row.clientPendingPickup ? 'Volvió parcial' : 'Volvió'}
-                        </button>
-                      </div>
+                      {renderProcess(row)}
                       <div
                         className="inventory-actions-menu-wrap inventory-ops-menu-wrap"
                         ref={rowMenuOpenId === `ops-${row.id}` ? rowMenuRef : null}
@@ -8164,6 +8209,7 @@ function InventoryDashboardSection({
         );
       })() : null}
 
+      </>}
       {dispatchReviewModal ? (
         <div className="orders-modal-backdrop" onClick={() => !isSavingDispatchReview && setDispatchReviewModal(null)}>
           <form className="orders-modal orders-preview-modal" onSubmit={submitDispatchReview} onClick={(event) => event.stopPropagation()}>

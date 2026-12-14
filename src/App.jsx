@@ -858,6 +858,8 @@ function AdminApp() {
             settings={controller.settingsBundle?.settings}
             currentUser={controller.currentUser}
             readOnly={!canWriteOrders}
+            onReceiveReturnedOrder={canWriteTab(controller.currentUser, 'inventario_movimientos') ? controller.handleReceiveReturnedOrder : undefined}
+            onPrintInventoryWeekDocument={controller.handlePrintInventoryWeekDocument}
             formatDate={formatDate}
             formatDateTime={formatDateTime}
             formatBs={formatBs}

@@ -1863,6 +1863,8 @@ function ServiceOrdersSection({
   onRemoveQuote,
   onApproveQuote: _onApproveQuote,
   onUpdateOrderOperational,
+  onReceiveReturnedOrder,
+  onPrintInventoryWeekDocument,
   onCancelOrderContract,
   onCreateContract,
   onUpdateContract,
@@ -8604,22 +8606,45 @@ th:nth-child(1),td:nth-child(1){width:3%}th:nth-child(2),td:nth-child(2){width:8
     }
   };
 
-  const handleRejectContractClick = async (contract) => {
-    if (!beginSubmit()) return;
+  const [movement, setMovement] = useState(null);
+  const movementSession = useRef(0);
+  const closeMovement = () => {
+    movementSession.current += 1;
+    setMovement(null);
+  };
+  const openMovement = async (row) => {
+    const session = ++movementSession.current;
+    setMenuState(null);
+    setMovement({ row });
     try {
-      await onUpdateContract?.({
-        id: contract.id,
-        status: 'rechazado',
-        rejectedAt: new Date().toISOString(),
-        approvedAt: null,
-      });
-      setActionFeedback(`Contrato ${contract.contractCode} marcado como rechazado.`);
-    } catch (requestError) {
-      setFormError(requestError.message || 'No se pudo actualizar el contrato.');
-    } finally {
-      endSubmit();
-      setMenuState(null);
+      const [{ default: Dashboard }, { fullContract, fullRental }] = await Promise.all([
+        import('./InventoryDashboardSection'),
+        loadFullContractEconomicsTarget(row, 'contract-movement'),
+      ]);
+      if (session !== movementSession.current) return;
+      if (!fullRental?.id || !fullRental.items?.length || fullRental._summaryOnly
+        || (fullRental.contractId && String(fullRental.contractId) !== String(row.id))
+        || (fullContract.rentalId && String(fullContract.rentalId) !== String(fullRental.id))
+        || (!fullRental.contractId && !fullContract.rentalId && String(fullRental.contractCode) !== String(row.contractCode))
+        || fullContract.status !== 'aprobado') {
+        throw new Error('No se encontró una orden completa vinculada a este contrato.');
+      }
+      setMovement({ row: fullContract, rental: fullRental, Dashboard });
+    } catch (error) {
+      if (session === movementSession.current) setMovement({ row, error: error.message || 'No se pudo cargar la orden.' });
     }
+  };
+
+  const saveMovement = async (handler, payload) => {
+    const session = movementSession.current;
+    const updated = await handler(payload);
+    if (session === movementSession.current && updated?.id === movement.rental.id) {
+      setMovement(current => current && ({ ...current, rental: {
+        ...current.rental, ...updated,
+        operational: { ...current.rental.operational, ...updated.operational },
+      } }));
+    }
+    return updated;
   };
 
   const handleDeleteContractClick = async (contract) => {
@@ -12844,18 +12869,14 @@ th:nth-child(1),td:nth-child(1){width:3%}th:nth-child(2),td:nth-child(2){width:8
                 <button type="button" className="economic-action" onClick={() => handleOpenContractEconomics(activeContractMenuRow)}>
                   Economico
                 </button>
-                <button type="button" onClick={() => openWhatsAppModal('contract', activeContractMenuRow)}>
-                  Enviar por WhatsApp
-                </button>
                 {!readOnly ? (
                   <>
-                    <button
-                      type="button"
-                      onClick={() => handleRejectContractClick(activeContractMenuRow)}
-                      disabled={activeContractMenuRow.status === 'rechazado' || activeContractMenuRow.status === 'anulado'}
-                    >
-                      Marcar rechazado
-                    </button>
+                    {canAccessInventory && onReceiveReturnedOrder && onUpdateOrderOperational ? (
+                      <button type="button" className="movement-action" onClick={() => openMovement(activeContractMenuRow)}
+                        disabled={activeContractMenuRow.status !== 'aprobado'}>
+                        Movimiento
+                      </button>
+                    ) : null}
                     {activeContractMenuRow.quoteId ? (
                       <button
                         type="button"
@@ -12889,6 +12910,34 @@ th:nth-child(1),td:nth-child(1){width:3%}th:nth-child(2),td:nth-child(2){width:8
               </>
             )
           ) : null}
+        </div>
+      ) : null}
+
+      {movement?.Dashboard ? (
+        <movement.Dashboard
+          activeModule="contract-movement"
+          onCloseMovement={closeMovement}
+          contracts={[movement.row]}
+          rentals={[movement.rental]}
+          deliveries={deliveries.filter(entry => entry.rentalId === movement.rental.id)}
+          items={items.filter(item => movement.rental.items.some(line => line.itemId === item.id))}
+          currentUser={currentUser}
+          formatDateTime={formatDateTime}
+          formatBs={formatBs}
+          onUpdateOrderOperational={payload => saveMovement(onUpdateOrderOperational, payload)}
+          onReceiveReturnedOrder={payload => saveMovement(onReceiveReturnedOrder, payload)}
+          onPrintInventoryWeekDocument={onPrintInventoryWeekDocument}
+        />
+      ) : movement ? (
+        <div className="orders-modal-backdrop" onClick={closeMovement}>
+          <section className="orders-modal" role="dialog" aria-modal="true" onClick={event => event.stopPropagation()}>
+            <header className="orders-modal-head">
+              <div><h3>Movimiento · Contrato {movement.row.contractCode}</h3>
+                <p role="status">{movement.error || 'Cargando la orden…'}</p></div>
+              {movement.error && <button type="button" className="ghost-button" onClick={() => openMovement(movement.row)}>Reintentar</button>}
+              <button type="button" className="orders-modal-close" aria-label="Cerrar" onClick={closeMovement}>×</button>
+            </header>
+          </section>
         </div>
       ) : null}
 
