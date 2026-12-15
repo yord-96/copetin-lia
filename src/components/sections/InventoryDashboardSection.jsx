@@ -4910,6 +4910,12 @@ function InventoryDashboardSection({
         inventoryStatus: operationalEditForm.inventoryStatus,
         inventoryNote: operationalEditForm.inventoryNote,
       });
+      // El estado confirmado por el servidor reemplaza la salida optimista anterior.
+      setOperationalOverrides(current => {
+        const next = { ...current };
+        delete next[operationalEditRow.rentalId];
+        return next;
+      });
       setOperationalEditRow(null);
       showMessage(`Orden ${operationalEditRow.orderCode} actualizada correctamente.`);
     } catch (error) {
@@ -5407,7 +5413,7 @@ function InventoryDashboardSection({
     </div>
   );
 
-  const savingMovement = savingReady || isSavingDispatchReview || isReceiving;
+  const savingMovement = isLoadingOperationalReport || savingReady || isSavingDispatchReview || isReceiving;
   const renderProcess = row => (
     <div className="inventory-ops-process" aria-label={`Proceso de inventario para ${row.contractCode}`}>
       <button
@@ -5477,7 +5483,7 @@ function InventoryDashboardSection({
   return (
     <section className={singleMovement ? "contract-movement-host" : `panel inventory-dashboard ${moduleViewClass}`} style={singleMovement ? {display:"contents"} : undefined}>
       {singleMovement ? (
-        !dispatchReviewModal && !receivingModal && !documentPreview && (
+        !dispatchReviewModal && !receivingModal && !documentPreview && !operationalEditRow && !operationalReportRow && (
           <div className="orders-modal-backdrop" onClick={savingMovement ? undefined : onCloseMovement}>
             <section className="orders-modal" role="dialog" aria-modal="true" aria-label="Movimiento de inventario"
               style={{width:'min(640px, 94vw)', display:'block', overflowY:'auto'}} onClick={event => event.stopPropagation()}>
@@ -5496,11 +5502,17 @@ function InventoryDashboardSection({
                     {row.revisionAlert && <strong>Revisar cambios nuevos</strong>}
                     {['partial','pending_extra'].includes(row.dispatchReview?.status) && <strong>Salida parcial</strong>}
                     {renderProcess(row)}
-                    {onPrintInventoryWeekDocument && <button type="button" className="ghost-button" disabled={savingMovement}
-                      onClick={() => openInventorySingleOrderDocument(row)}>Imprimir</button>}
+                    <div style={{display:'flex', flexWrap:'wrap', gap:'0.5rem'}}>
+                      <button type="button" className="ghost-button" disabled={savingMovement}
+                        onClick={() => openOperationalEditModal(row)}>Editar</button>
+                      <button type="button" className="ghost-button" disabled={savingMovement}
+                        onClick={() => openOperationalReport(row)}>Ver reporte</button>
+                      {onPrintInventoryWeekDocument && <button type="button" className="ghost-button" disabled={savingMovement}
+                        onClick={() => openInventorySingleOrderDocument(row)}>Imprimir</button>}
+                    </div>
                   </div>
                 ))}
-                {savingMovement ? <p role="status">{returnProcessingMessage || 'Guardando movimiento…'}</p>
+                {savingMovement ? <p role="status">{isLoadingOperationalReport ? "Cargando reporte…" : returnProcessingMessage || 'Guardando movimiento…'}</p>
                   : feedback && <p role="status" className={feedbackType === 'error' ? 'status error' : 'status'}>{feedback}</p>}
               </div>
             </section>
@@ -5919,53 +5931,7 @@ function InventoryDashboardSection({
           ) : null}
 
 
-          {operationalEditRow ? (
-            <div className="reset-modal-backdrop" onClick={() => setOperationalEditRow(null)}>
-              <form className="reset-modal inventory-ops-edit-modal" onSubmit={submitOperationalEdit} onClick={(event) => event.stopPropagation()}>
-                <header className="inventory-ops-all-head">
-                  <div>
-                    <span className="inventory-detail-kicker">Inventario operativo</span>
-                    <h3>Editar {operationalEditRow.orderCode}</h3>
-                    <p>Contrato {operationalEditRow.contractCode} · {operationalEditRow.customerName}</p>
-                  </div>
-                  <button type="button" className="modal-close" onClick={() => setOperationalEditRow(null)}>×</button>
-                </header>
-                <div className="inventory-ops-edit-body">
-                  <label className="form-field">
-                    <span>Estado de inventario</span>
-                    <select
-                      value={operationalEditForm.inventoryStatus}
-                      onChange={(event) => setOperationalEditForm((current) => ({ ...current, inventoryStatus: event.target.value }))}
-                    >
-                      <option value="pendiente">Pendiente</option>
-                      <option value="enviado">Asignada / pendiente</option>
-                      <option value="confirmado">Alistado</option>
-                      <option value="salio">Salio</option>
-                      <option value="devuelto">Volvio</option>
-                    </select>
-                  </label>
-                  <label className="form-field">
-                    <span>Observacion de inventario</span>
-                    <textarea
-                      rows={4}
-                      value={operationalEditForm.inventoryNote}
-                      onChange={(event) => setOperationalEditForm((current) => ({ ...current, inventoryNote: event.target.value }))}
-                      placeholder="Detalle operativo, novedades o aclaraciones."
-                    />
-                  </label>
-                  {operationalEditError ? <p className="form-error">{operationalEditError}</p> : null}
-                </div>
-                <footer className="inventory-ops-edit-actions">
-                  <button type="button" className="ghost-button" onClick={() => setOperationalEditRow(null)}>
-                    Cancelar
-                  </button>
-                  <button type="submit" className="primary-button" disabled={isSavingOperationalEdit}>
-                    {isSavingOperationalEdit ? 'Guardando...' : 'Guardar cambios'}
-                  </button>
-                </footer>
-              </form>
-            </div>
-          ) : null}
+
 
           {isMovementsModule && movementsWorkspaceTab === 'orders' && receptionRows.length > 0 ? (
             <section className="inventory-movement-summary-grid" aria-label="Resumen de incidencias operativas">
@@ -7979,6 +7945,54 @@ function InventoryDashboardSection({
         </div>
       ) : null}
 
+      </>}
+      {operationalEditRow ? (
+        <div className="reset-modal-backdrop" onClick={() => !isSavingOperationalEdit && setOperationalEditRow(null)}>
+          <form className="reset-modal inventory-ops-edit-modal" onSubmit={submitOperationalEdit} onClick={(event) => event.stopPropagation()}>
+            <header className="inventory-ops-all-head">
+              <div>
+                <span className="inventory-detail-kicker">Inventario operativo</span>
+                <h3>Editar {operationalEditRow.orderCode}</h3>
+                <p>Contrato {operationalEditRow.contractCode} · {operationalEditRow.customerName}</p>
+              </div>
+              <button type="button" className="modal-close" onClick={() => !isSavingOperationalEdit && setOperationalEditRow(null)}>×</button>
+            </header>
+            <div className="inventory-ops-edit-body">
+              <label className="form-field">
+                <span>Estado de inventario</span>
+                <select
+                  value={operationalEditForm.inventoryStatus}
+                  onChange={(event) => setOperationalEditForm((current) => ({ ...current, inventoryStatus: event.target.value }))}
+                >
+                  <option value="pendiente">Pendiente</option>
+                  <option value="enviado">Asignada / pendiente</option>
+                  <option value="confirmado">Alistado</option>
+                  <option value="salio">Salio</option>
+                  <option value="devuelto">Volvio</option>
+                </select>
+              </label>
+              <label className="form-field">
+                <span>Observacion de inventario</span>
+                <textarea
+                  rows={4}
+                  value={operationalEditForm.inventoryNote}
+                  onChange={(event) => setOperationalEditForm((current) => ({ ...current, inventoryNote: event.target.value }))}
+                  placeholder="Detalle operativo, novedades o aclaraciones."
+                />
+              </label>
+              {operationalEditError ? <p className="form-error">{operationalEditError}</p> : null}
+            </div>
+            <footer className="inventory-ops-edit-actions">
+              <button type="button" className="ghost-button" onClick={() => !isSavingOperationalEdit && setOperationalEditRow(null)}>
+                Cancelar
+              </button>
+              <button type="submit" className="primary-button" disabled={isSavingOperationalEdit}>
+                {isSavingOperationalEdit ? 'Guardando...' : 'Guardar cambios'}
+              </button>
+            </footer>
+          </form>
+        </div>
+      ) : null}
       {operationalReportRow ? (() => {
         const dispatchItems = Array.isArray(operationalReportRow.dispatchReview?.items)
           ? operationalReportRow.dispatchReview.items
@@ -8209,7 +8223,6 @@ function InventoryDashboardSection({
         );
       })() : null}
 
-      </>}
       {dispatchReviewModal ? (
         <div className="orders-modal-backdrop" onClick={() => !isSavingDispatchReview && setDispatchReviewModal(null)}>
           <form className="orders-modal orders-preview-modal" onSubmit={submitDispatchReview} onClick={(event) => event.stopPropagation()}>

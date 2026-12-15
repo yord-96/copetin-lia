@@ -1,7 +1,14 @@
+import './order-items-studio.css';
+import OrderEventStep from './OrderEventStep';
+import OrderClientResults from './OrderClientResults';
 import OrdersItemSearchPanel from './OrdersItemSearchPanel.jsx';
 import { composeOrdersItemsReportEntry, loadOrdersItemsReportEntries } from '../../utils/ordersItemsReportLoad.js';
 import { buildOrdersItemsReport } from '../../utils/ordersItemsReport.js';
 import { updateDraftEventDate } from '../../utils/draftEventDate.js';
+import OrderResponsiblePicker from './OrderResponsiblePicker.jsx';
+import ProductEditor from './ProductEditor.jsx';
+import OrderQuickProductEntry from './OrderQuickProductEntry.jsx';
+import './order-wizard-fast.css';
 import { getVipAvailableBalance } from '../../utils/vipPrepaidLedger.js';
 import VipContractPaymentPanel from './VipContractPaymentPanel.jsx';
 import { findScheduleDayForLine, updateDraftScheduleDay } from '../../utils/scheduleDayAssignment.js';
@@ -28,6 +35,7 @@ import { linkEconomicReceiptRows } from '../../utils/economicReceiptLinks';
 import { resolveGuaranteeReceipt } from '../../utils/guaranteeReceipt';
 import { Fragment, useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  Martini, CloudCheck,
   BookOpen,
   Box,
   BriefcaseBusiness,
@@ -837,7 +845,7 @@ const getEconomicInternalNotes = (contract) => (Array.isArray(contract?.economic
   .filter((entry) => !entry.deletedAt && entry.type === 'note' && entry.note)
   .sort((left, right) => new Date(right.createdAt ?? 0).getTime() - new Date(left.createdAt ?? 0).getTime());
 
-const getCatalogSearchScore = (searchValue, fields = []) => {
+const getCatalogSearchScore = (searchValue, fields = [], prioritizeWords = false) => {
   const query = normalizeSearchText(searchValue);
   if (!query) return 1;
 
@@ -848,6 +856,13 @@ const getCatalogSearchScore = (searchValue, fields = []) => {
 
   const primary = normalizedFields[0] ?? '';
   if (primary === query) return 100;
+  if (prioritizeWords && tokens.length > 1) {
+    const words = primary.split(' ');
+    if (tokens.every(token => words.some(word => word.startsWith(token)))) {
+      // Prefer the requested variant over longer names such as "blanco con dorado".
+      return 95 + (words.length === tokens.length ? 2 : 0) + (primary.startsWith(query) ? 1 : 0);
+    }
+  }
   if (primary.startsWith(query)) return 90;
   if (primary.includes(query)) return 80;
   if (tokens.every((token) => primary.includes(token))) return 70;
@@ -1934,7 +1949,12 @@ function ServiceOrdersSection({
   const [catalogVisibleCount, setCatalogVisibleCount] = useState(CATALOG_PAGE_SIZE);
   const [catalogModalOpen, setCatalogModalOpen] = useState(false);
   const [activeScheduleDayId, setActiveScheduleDayId] = useState('');
-  const [isWizardSummaryCollapsed, setIsWizardSummaryCollapsed] = useState(false);
+  const [isWizardSummaryCollapsed, setIsWizardSummaryCollapsed] = useState(true);
+  const [wizardReturnStep, setWizardReturnStep] = useState(null);
+  const [quickAddFeedback, setQuickAddFeedback] = useState('');
+  const [configLine, setConfigLine] = useState(null);
+  const quickProductRef = useRef(null);
+  const wizardProductSearchRef = useRef(null);
   const [comboConfigurator, setComboConfigurator] = useState(null);
   const [itemObservationModal, setItemObservationModal] = useState(null);
   const [availabilityDetailModal, setAvailabilityDetailModal] = useState(null);
@@ -1949,11 +1969,22 @@ function ServiceOrdersSection({
   const [finalizedContractOverrides, setFinalizedContractOverrides] = useState(() => new Map());
   const [finalizingContractIds, setFinalizingContractIds] = useState(() => new Set());
   const [currentStep, setCurrentStep] = useState(0);
+  const eventPage = currentStep === 1 && draft.entityType === 'contract';
+  const itemsPage = currentStep === 2 && draft.entityType === 'contract';
+  const logisticsPage = currentStep === 3 && draft.entityType === 'contract';
+  const reviewPage = currentStep === 4 && draft.entityType === 'contract';
+  const studioPage = reviewPage || logisticsPage || itemsPage || eventPage || (currentStep === 0 && draft.entityType === 'contract');
+  const clientPage = currentStep === 0 && draft.entityType === 'contract';
   const recoveryKey = contractDraftRecoveryKey(currentUser);
   const [recoverableContract, setRecoverableContract] = useState(null);
   const [recoveryError, setRecoveryError] = useState('');
+  const [savedDraft, setSavedDraft] = useState(null);
   const draftAutosave = useMemo(() => createContractDraftAutosave({
-    write: (nextDraft, step) => saveContractDraft(window.localStorage, recoveryKey, nextDraft, step),
+    write: (nextDraft, step) => {
+      const saved = saveContractDraft(window.localStorage, recoveryKey, nextDraft, step);
+      if (saved) setSavedDraft(nextDraft);
+      return saved;
+    },
     onSaved: saved => { setRecoverableContract({ savedAt: saved.savedAt }); setRecoveryError(''); },
     onError: () => setRecoveryError('El navegador no pudo guardar la copia de recuperación. Tus datos siguen en este formulario; mantén la página abierta.'),
   }), [recoveryKey]);
@@ -2363,6 +2394,7 @@ function ServiceOrdersSection({
 
   useEffect(() => {
     setCatalogVisibleCount(CATALOG_PAGE_SIZE);
+    setConfigLine(null);
     setCatalogModalOpen(false);
   }, [itemCategoryFilter, itemSearch, modalOpen]);
 
@@ -5924,7 +5956,9 @@ th:nth-child(1),td:nth-child(1){width:3%}th:nth-child(2),td:nth-child(2){width:8
     };
   }, [supplierCoverageRows]);
 
+  const showQuoteAvailability = modalOpen && currentStep === 2 && draft.entityType !== 'contract';
   const returnSummaryRows = useMemo(() => {
+    if (!showQuoteAvailability) return [];
     const grouped = new Map();
     availabilityByItemId.forEach((summary) => {
       (summary.returningBeforeStartQtyRecords ?? []).forEach((record) => {
@@ -5949,7 +5983,7 @@ th:nth-child(1),td:nth-child(1){width:3%}th:nth-child(2),td:nth-child(2){width:8
         ...row,
         itemText: Array.from(row.itemNames).slice(0, 2).join(', '),
       }));
-  }, [availabilityByItemId]);
+  }, [availabilityByItemId, showQuoteAvailability]);
 
   const grossItemsSubtotalBs = useMemo(
     () => selectedItems.reduce((sum, line) => sum + Number(line.grossLineTotalBs ?? line.lineTotalBs ?? 0), 0)
@@ -6163,7 +6197,7 @@ th:nth-child(1),td:nth-child(1){width:3%}th:nth-child(2),td:nth-child(2){width:8
           item.brand,
           item.material,
           item.description,
-        ]);
+        ], itemsPage);
         if (score < 0) return null;
         return { type: 'product', id: item.id, item, name: item.name, searchScore: score };
       })
@@ -6178,7 +6212,7 @@ th:nth-child(1),td:nth-child(1){width:3%}th:nth-child(2),td:nth-child(2){width:8
           combo.category,
           ingredientsText,
           combo.description,
-        ]);
+        ], itemsPage);
         if (score < 0) return null;
         return { type: 'combo', id: combo.id, combo, name: combo.name, searchScore: score };
       })
@@ -6186,7 +6220,7 @@ th:nth-child(1),td:nth-child(1){width:3%}th:nth-child(2),td:nth-child(2){width:8
     return [...productEntries, ...comboEntries].sort(
       (a, b) => b.searchScore - a.searchScore || a.name.localeCompare(b.name, 'es'),
     );
-  }, [activeCatalogItems, catalogModalOpen, combos, currentStep, deferredItemSearch, itemCategoryFilter, modalOpen]);
+  }, [activeCatalogItems, catalogModalOpen, combos, currentStep, deferredItemSearch, itemCategoryFilter, itemsPage, modalOpen]);
 
   const visibleCatalog = useMemo(
     () => filteredCatalog.slice(0, catalogVisibleCount),
@@ -6443,6 +6477,9 @@ th:nth-child(1),td:nth-child(1){width:3%}th:nth-child(2),td:nth-child(2){width:8
         setIsPreparingEditor(false);
       }
     }
+    setWizardReturnStep(null);
+    setQuickAddFeedback('');
+    setIsWizardSummaryCollapsed(true);
     setActionFeedback('');
     setFormError('');
     setSupplierPlanRemovalConfirmation(null);
@@ -6451,6 +6488,7 @@ th:nth-child(1),td:nth-child(1){width:3%}th:nth-child(2),td:nth-child(2){width:8
     setQuickItemDraft(buildEmptyQuickItemDraft());
     setIsQuickItemOpen(false);
     setIsCourtesyMode(false);
+    setConfigLine(null);
     setCatalogModalOpen(false);
     setServiceModalOpen(false);
     setServiceDraft(buildEmptyServiceDraft());
@@ -6905,6 +6943,8 @@ th:nth-child(1),td:nth-child(1){width:3%}th:nth-child(2),td:nth-child(2){width:8
   const addDraftItem = (itemId, options = {}) => {
     const item = items.find((entry) => entry.id === itemId);
     if (!isInventoryCatalogItemActive(item)) return;
+    const quantity = Number(options.quantity ?? 1);
+    if (!Number.isInteger(quantity) || quantity < 1 || quantity > 100000) return;
     const isCourtesy = Boolean(options?.courtesy);
     setDraft((current) => {
       const scheduleFields = current.pricingMode === 'daily_schedule' ? getActiveScheduleLineFields(current) : {};
@@ -6917,7 +6957,7 @@ th:nth-child(1),td:nth-child(1){width:3%}th:nth-child(2),td:nth-child(2){width:8
           && (current.pricingMode !== 'daily_schedule' || line.serviceDayId === scheduleFields.serviceDayId)
         ));
       if (already) {
-        const nextQty = Math.max(1, Number(already.quantity ?? 1) + 1);
+        const nextQty = Math.max(1, Number(already.quantity ?? 1) + quantity);
         return {
           ...current,
           items: current.items.map((line) => ((line.lineKey ?? line.itemId) === (already.lineKey ?? already.itemId) ? { ...line, quantity: nextQty } : line)),
@@ -6931,7 +6971,7 @@ th:nth-child(1),td:nth-child(1){width:3%}th:nth-child(2),td:nth-child(2){width:8
             {
               lineKey: `courtesy-${itemId}-${Date.now()}`,
               itemId,
-              quantity: 1,
+              quantity,
               unitPriceBs: 0,
               grossLineTotalBs: 0,
               lineTotalBs: 0,
@@ -6946,10 +6986,62 @@ th:nth-child(1),td:nth-child(1){width:3%}th:nth-child(2),td:nth-child(2){width:8
       }
       return {
         ...current,
-        items: [...current.items, { lineKey: `item-${itemId}-${Date.now()}`, itemId, quantity: 1, unitPriceBs: Number(item.rentalPriceBs ?? 0), ...scheduleFields }],
+        items: [...current.items, { lineKey: `item-${itemId}-${Date.now()}`, itemId, quantity, unitPriceBs: Number(item.rentalPriceBs ?? 0), ...scheduleFields }],
       };
     });
     if (isCourtesy) setIsCourtesyMode(false);
+  };
+
+  const chooseProduct = item => {
+    if (!itemsPage) return addDraftItem(item.id, { courtesy: isCourtesyMode });
+    const existing = !isCourtesyMode && selectedItemsForActiveDay.find(row =>
+      row.itemId === item.id && !row.comboId && row.lineType !== 'courtesy');
+    const line = existing || {
+      lineKey: (isCourtesyMode ? 'courtesy-' : 'item-') + item.id + '-' + Date.now(),
+      itemId: item.id, item, quantity: 1,
+      unitPriceBs: isCourtesyMode ? 0 : Number(item.rentalPriceBs ?? 0),
+      ...(isCourtesyMode ? { lineType: 'courtesy', observation: 'Cortesía' } : {}),
+      ...(isDailyScheduleMode ? getActiveScheduleLineFields(draft) : {}),
+    };
+    setConfigLine({ line, editing: Boolean(existing) });
+  };
+
+  const renderProductEditor = () => {
+    if (!configLine || !itemsPage) return null;
+    const { line, editing } = configLine;
+    const availability = availabilityByItemId.get(line.itemId);
+    const available = getEditableAvailableStock({ ...line, availability });
+    const covered = normalizeCoverageDraftLines(supplierFulfillmentDraftByItem[line.lineKey] ?? supplierFulfillmentDraftByItem[line.itemId])
+      .reduce((sum, row) => sum + (row.supplierId && row.supplierName ? Math.max(0, Number(row.neededQty || 0)) : 0), 0);
+    const others = selectedItemsForActiveDay.reduce((sum, row) =>
+      row.itemId === line.itemId && row.lineKey !== line.lineKey ? sum + row.quantity : sum, 0);
+    const otherDays = new Map();
+    if (isDailyScheduleMode) selectedItems.forEach(row => {
+      if (row.itemId === line.itemId && row.serviceDayId !== line.serviceDayId)
+        otherDays.set(row.serviceDayId, (otherDays.get(row.serviceDayId) || 0) + row.quantity);
+    });
+    const save = (fields, supplier, requestedForItem, missing) => {
+      const changes = { ...fields, unitPriceInput: String(fields.unitPriceBs), lineTotalBs: undefined, grossLineTotalBs: undefined };
+      const { lineKey, itemId, lineType, serviceDayId } = line;
+      setDraft(current => ({
+        ...current,
+        items: editing ? current.items.map(row => (row.lineKey ?? row.itemId) === lineKey ? { ...row, ...changes } : row)
+          : [...current.items, { lineKey, itemId, lineType, ...(serviceDayId ? getActiveScheduleLineFields(current) : {}), ...changes }],
+      }));
+      setConfigLine(null);
+      setIsCourtesyMode(false);
+      setQuickAddFeedback(fields.quantity + ' × ' + line.item.name + (editing ? ' actualizado.' : ' agregado.'));
+      if (!catalogModalOpen) setItemSearch('');
+      if (supplier) {
+        setCatalogModalOpen(false);
+        openSupplierCoverageModal({ ...line, ...changes }, available, { manual: !missing, requestedForItem });
+      } else if (!catalogModalOpen) requestAnimationFrame(() => wizardProductSearchRef.current?.focus());
+    };
+    return <ProductEditor line={line} editing={editing} available={available} covered={covered}
+      previous={groupPriorAvailabilityRecords(availability?.returningBeforeStartQtyRecords ?? []).length}
+      demand={qty => Math.max(others + qty, ...otherDays.values())}
+      skip={bypassStockValidation ? 'Sin validación de stock' : isDetachedFromInventory(line) ? 'Ítem operativo · No descuenta stock' : ''}
+      formatBs={formatBs} subtotal={getDisplayedItemSubtotalBs} onSave={save} onClose={() => setConfigLine(null)} />;
   };
 
   const getComboRuleOptions = (rule) => {
@@ -7921,6 +8013,7 @@ th:nth-child(1),td:nth-child(1){width:3%}th:nth-child(2),td:nth-child(2){width:8
 
   const getStepValidationMessage = (stepIndex) => {
     if (stepIndex === 0) {
+      if (canChooseResponsibles && !(draft.responsibleIds ?? []).length) return 'Selecciona al menos un responsable del contrato.';
       if (!draft.customerName.trim()) return 'Completa el nombre del cliente para continuar.';
       if (!draft.customerPhone.trim()) return 'Completa el WhatsApp o celular del cliente.';
       if (!draft.recordId && draft.documentCodeMode !== 'auto' && !draft.manualDocumentCode.trim()) {
@@ -8004,27 +8097,103 @@ th:nth-child(1),td:nth-child(1){width:3%}th:nth-child(2),td:nth-child(2){width:8
     }
   }, []);
 
-  const canJumpBetweenWizardSteps = Boolean(draft.recordId);
+  const clientFields = modalOpen && currentStep === 0 ? {
+    company: (
+      <label className="orders-icon-field company" data-client-nav-field>
+        Empresa / razón social
+        <span>
+          <i aria-hidden="true"><Building2 /></i>
+          <input
+            value={draft.companyName}
+            onChange={(event) => setDraftField('companyName', event.target.value)}
+            placeholder="Ingresa la empresa o razon social"
+          />
+        </span>
+      </label>
+    ),
+    person: (
+      <label className="orders-icon-field person" data-client-nav-field>
+        Nombre completo *
+        <span>
+          <i aria-hidden="true"><UserRound /></i>
+          <input
+            value={draft.customerName}
+            onChange={(event) => setDraftField('customerName', event.target.value)}
+            placeholder="Ingresa el nombre completo"
+          />
+        </span>
+      </label>
+    ),
+    document: (
+      <label className="orders-icon-field document" data-client-nav-field>
+        CI / Carnet
+        <span>
+          <i aria-hidden="true"><CircleUserRound /></i>
+          <input
+            value={draft.customerCi}
+            onChange={(event) => setDraftField('customerCi', event.target.value)}
+            placeholder="Opcional"
+          />
+        </span>
+      </label>
+    ),
+    whatsapp: (
+      <label className="orders-icon-field whatsapp" data-client-nav-field>
+        WhatsApp / Celular *
+        <span>
+          <i aria-hidden="true"><MessageCircle /></i>
+          <input
+            value={draft.customerPhone}
+            onChange={(event) => setDraftField('customerPhone', event.target.value)}
+            placeholder="Ej: 75976197"
+          />
+        </span>
+      </label>
+    ),
+    phone: (
+      <label className="orders-icon-field phone" data-client-nav-field>
+        Teléfono de referencia
+        <span>
+          <i aria-hidden="true"><Phone /></i>
+          <input
+            value={draft.customerReferencePhone}
+            onChange={(event) => setDraftField('customerReferencePhone', event.target.value)}
+            placeholder="Ej: 2 1234567"
+          />
+        </span>
+      </label>
+    ),
+    location: (
+      <label className="orders-icon-field location" data-client-nav-field>
+        Ciudad
+        <span>
+          <i aria-hidden="true"><MapPin /></i>
+          <input
+            value={draft.city}
+            onChange={(event) => setDraftField('city', event.target.value)}
+            placeholder="Ingresa la ciudad"
+          />
+        </span>
+      </label>
+    ),
+  } : null;
+
+  const canJumpBetweenWizardSteps = Boolean(draft.recordId) || currentStep === 4 || wizardReturnStep === 4;
   const isEditingContract = draft.entityType === 'contract' && Boolean(draft.recordId);
 
   const handleWizardStepClick = (targetStep) => {
     if (!canJumpBetweenWizardSteps && targetStep > currentStep) return;
+    if (currentStep === 4 && targetStep < 4) setWizardReturnStep(4);
     setFormError('');
     setCurrentStep(targetStep);
   };
 
-  const toggleDraftResponsible = (responsibleId) => {
-    setDraft((current) => {
-      const currentIds = Array.isArray(current.responsibleIds) ? current.responsibleIds : [];
-      const exists = currentIds.includes(responsibleId);
-      const nextIds = exists
-        ? currentIds.filter((id) => id !== responsibleId)
-        : [...currentIds, responsibleId];
-      return {
-        ...current,
-        responsibleIds: nextIds.length > 0 ? nextIds : currentIds,
-      };
-    });
+  const returnToWizardSummary = () => {
+    const error = getStepValidationMessage(currentStep);
+    if (error) { setFormError(error); return; }
+    setFormError('');
+    setCurrentStep(4);
+    setWizardReturnStep(null);
   };
 
   const getSelectedResponsibles = () => {
@@ -8037,6 +8206,7 @@ th:nth-child(1),td:nth-child(1){width:3%}th:nth-child(2),td:nth-child(2){width:8
   };
 
   const createQuotePayload = () => {
+    if (canChooseResponsibles && !(draft.responsibleIds ?? []).length) throw new Error('Selecciona al menos un responsable del contrato.');
     if (!draft.customerName.trim()) throw new Error('Debes indicar el cliente para la cotizacion.');
     if (!draft.customerPhone.trim()) throw new Error('Debes indicar el WhatsApp o celular del cliente.');
     if (!draft.recordId && draft.documentCodeMode !== 'auto' && !draft.manualDocumentCode.trim()) {
@@ -15741,11 +15911,11 @@ th:nth-child(1),td:nth-child(1){width:3%}th:nth-child(2),td:nth-child(2){width:8
                     <button
                       type="button"
                       className={isCourtesyMode ? 'ghost-button' : 'primary-button'}
-                      onClick={() => addDraftItem(item.id, { courtesy: isCourtesyMode })}
+                      onClick={() => chooseProduct(item)}
                     >
                       {isCourtesyMode
                         ? 'Cortesía'
-                        : Number(draftQuantityByItem.get(item.id) ?? 0) > 0
+                        : itemsPage ? 'Configurar' : Number(draftQuantityByItem.get(item.id) ?? 0) > 0
                         ? `Agregar otro (${draftQuantityByItem.get(item.id)})`
                         : 'Agregar'}
                     </button>
@@ -16087,6 +16257,7 @@ th:nth-child(1),td:nth-child(1){width:3%}th:nth-child(2),td:nth-child(2){width:8
 
       {availabilityDetailModal ? (() => {
         const mode = availabilityDetailModal.mode;
+        const prior = mode === 'returns' && itemsPage;
         const item = availabilityDetailModal.item ?? {};
         const summary = availabilityDetailModal.summary ?? {};
         const totalStock = Math.max(0, Number(summary.totalStock ?? item.totalStock ?? 0));
@@ -16133,14 +16304,20 @@ th:nth-child(1),td:nth-child(1){width:3%}th:nth-child(2),td:nth-child(2){width:8
             onClick={() => setAvailabilityDetailModal(null)}
           >
             <section
-              className="orders-modal orders-availability-detail-modal"
+              className={`orders-modal orders-availability-detail-modal${itemsPage ? (prior ? ' prior-bookings' : ' prior-bookings stock-breakdown') : ''}`}
+              role="dialog" aria-modal="true" aria-labelledby="availability-heading"
               onClick={(event) => event.stopPropagation()}
             >
               <header className="orders-modal-head orders-availability-detail-head">
                 <div>
-                  <span>{modalMeta.eyebrow}</span>
-                  <h3>{modalMeta.title}</h3>
-                  <p>{item.name || summary.itemName || 'Producto'}</p>
+                  {itemsPage ? <>
+                    <span><CalendarDays size={17} /> {prior ? 'Reservas previas' : mode === 'now' ? 'Disponibilidad actual' : 'Disponibilidad para la fecha'}</span>
+                    <h3 id="availability-heading">{item.name || summary.itemName || 'Producto'}</h3>
+                  </> : <>
+                    <span>{modalMeta.eyebrow}</span>
+                    <h3 id="availability-heading">{modalMeta.title}</h3>
+                    <p>{item.name || summary.itemName || 'Producto'}</p>
+                  </>}
                 </div>
                 <button
                   type="button"
@@ -16153,7 +16330,11 @@ th:nth-child(1),td:nth-child(1){width:3%}th:nth-child(2),td:nth-child(2){width:8
               </header>
 
               <div className="orders-availability-detail-body">
-                <p className="orders-availability-detail-description">{modalMeta.description}</p>
+                {prior ? <div className="prior-summary">
+                  <div><Box /><span>Stock físico</span><b>{totalStock}</b></div>
+                  <div><CalendarDays /><span>Reservas previas</span><b>{returnRecords.length}</b></div>
+                  <div><Check /><span>Disponible para el evento</span><b>{projectedAvailable}</b></div>
+                </div> : <p className="orders-availability-detail-description">{modalMeta.description}</p>}
 
                 {mode === 'now' ? (
                   <div className="orders-availability-formula">
@@ -16187,7 +16368,7 @@ th:nth-child(1),td:nth-child(1){width:3%}th:nth-child(2),td:nth-child(2){width:8
                   </>
                 ) : null}
 
-                {mode === 'returns' ? (
+                {mode === 'returns' && !prior ? (
                   <div className="orders-availability-formula returns">
                     <span><small>Stock físico</small><strong>{totalStock}</strong></span>
                     <b>→</b>
@@ -16204,15 +16385,20 @@ th:nth-child(1),td:nth-child(1){width:3%}th:nth-child(2),td:nth-child(2){width:8
                   </section>
                 ) : null}
 
-                <div className="orders-availability-records-head">
+                {itemsPage ? <div className="prior-caption">
+                  <h4>Contratos y órdenes</h4>
+                  {prior && <p>Devoluciones previstas antes del {formatDate(draftAvailabilityPeriod.startDate)} a las {draftAvailabilityPeriod.startTime || '00:00'}. Las mismas piezas pueden figurar en varias reservas sin aumentar el stock.</p>}
+                </div> : <div className="orders-availability-records-head">
                   <div>
                     <h4>Contratos y órdenes relacionados</h4>
                     <p>Entrega, devolución, cliente, cantidad y efecto sobre el cálculo.</p>
                   </div>
                   <strong>{modalMeta.records.length}</strong>
-                </div>
-
+                </div>}
                 <div className="orders-availability-records">
+                  {itemsPage && modalMeta.records.length > 0 && <div className="prior-columns" aria-hidden="true">
+                    <span>Contrato / orden</span><span>Cliente</span><span>Entrega</span><span>Devolución prevista</span><span>Cantidad</span>{!prior && <span>Estado</span>}
+                  </div>}
                   {modalMeta.records.length > 0 ? modalMeta.records.map((record, index) => {
                     const code = record.contractCode || record.code || record.orderCode || `Registro ${index + 1}`;
                     return (
@@ -16252,8 +16438,8 @@ th:nth-child(1),td:nth-child(1){width:3%}th:nth-child(2),td:nth-child(2){width:8
                   }) : (
                     <div className="orders-availability-empty">
                       <Box aria-hidden="true" />
-                      <strong>No hay contratos que afecten este indicador.</strong>
-                      <p>La cantidad se explica únicamente por el stock físico y las unidades fuera de disponibilidad por mantenimiento u otros motivos.</p>
+                      <strong>{prior ? "Sin reservas previas para este producto" : "No hay contratos que afecten este indicador."}</strong>
+                      {!prior && <p>La cantidad se explica únicamente por el stock físico y las unidades fuera de disponibilidad por mantenimiento u otros motivos.</p>}
                     </div>
                   )}
                 </div>
@@ -16426,16 +16612,17 @@ th:nth-child(1),td:nth-child(1){width:3%}th:nth-child(2),td:nth-child(2){width:8
       {modalOpen ? (
         <div className="orders-modal-backdrop">
           <div
-            className={`orders-modal orders-wizard-modal${currentStep === 2 ? ' is-items-step' : ''}`}
+            className={`orders-modal orders-wizard-modal${studioPage ? ' client-studio' : ''}${currentStep === 2 ? ' is-items-step' : ''}`}
             onClick={(event) => event.stopPropagation()}
           >
             <header className="orders-modal-head">
+              {studioPage && <span className="studio-brand"><Martini /> El Copetín</span>}
               <div>
                 <h3>
                   {draft.entityType === 'contract'
                     ? draft.recordId
-                      ? 'Editar Contrato'
-                      : 'Nuevo Contrato'
+                      ? 'Editar contrato'
+                      : 'Nuevo contrato'
                     : draft.mode === 'order'
                     ? 'Nueva Orden de Servicio'
                     : 'Nueva Cotizacion'}
@@ -16447,6 +16634,9 @@ th:nth-child(1),td:nth-child(1){width:3%}th:nth-child(2),td:nth-child(2){width:8
                 </p>
               </div>
               <div className="orders-modal-head-actions">
+                {studioPage && !draft.recordId && <span className="studio-save" role="status">
+                  {recoveryError ? 'Error al guardar borrador' : savedDraft === draft ? <><CloudCheck /> Borrador guardado</> : 'Borrador local'}
+                </span>}
                 <button type="button" className="orders-modal-close" onClick={closeModal} aria-label="Cerrar">
                   <X aria-hidden="true" />
                 </button>
@@ -16466,18 +16656,55 @@ th:nth-child(1),td:nth-child(1){width:3%}th:nth-child(2),td:nth-child(2){width:8
                     {index < currentStep ? <Check aria-hidden="true" /> : index + 1}
                   </span>
                   <span className="orders-wizard-step-text">
-                    <strong>{step.title}</strong>
+                    <strong>{studioPage ? ['Cliente','Evento','Ítems','Logística','Resumen'][index] : step.title}</strong>
                     <small>{step.subtitle}</small>
                   </span>
                 </button>
               ))}
             </div>
 
-            <div className={`orders-modal-body orders-wizard-body${isWizardSummaryCollapsed ? ' is-summary-collapsed' : ''}`}>
+            <div className="orders-wizard-compact-summary" aria-label="Resumen visible del pedido">
+              <span><small>Cliente</small><strong>{sideSummaryClient}</strong></span>
+              <span><small>Evento</small><strong>{formatDate(draft.eventDate)} {draft.eventTime}</strong></span>
+              <span><small>Total estimado</small><strong>{formatBs(quoteTotalBs)}</strong></span>
+              <button type="button" className="ghost-button" onClick={() => setIsWizardSummaryCollapsed(value => !value)}
+                aria-expanded={!isWizardSummaryCollapsed}>{isWizardSummaryCollapsed ? 'Ver detalle' : 'Ocultar detalle'}</button>
+            </div>
+            <div className={`orders-modal-body orders-wizard-body${(studioPage && !itemsPage) || isWizardSummaryCollapsed ? ' is-summary-collapsed' : ''}`}>
               <section className={`orders-form-panel orders-wizard-main orders-wizard-panel-step-${currentStep + 1}`}>
+                {reviewPage ? (
+                  <div className="orders-wizard-review-edit review-links" aria-label="Revisar contrato">
+                    {[
+                      [UserRound, 'Editar cliente', sideSummaryClient, sideSummaryClientMeta],
+                      [CalendarDays, 'Editar evento', sideSummaryEventMeta, sideSummaryEvent + ' · ' + sideSummaryAddress],
+                      [PackageOpen, 'Editar productos', selectedItems.length + (selectedItems.length === 1 ? ' ítem · ' : ' ítems · ') + selectedServices.length + (selectedServices.length === 1 ? ' servicio' : ' servicios'),
+                        uncoveredStockIssues.length ? 'Falta proveedor en ' + uncoveredStockIssues.length + ' productos' : 'Subtotal de ítems ' + formatBs(baseItemsSubtotalBs)],
+                      [Truck, 'Editar logística', draft.logisticsMode === 'recojo' ? 'Recojo por cliente' : 'Envío por equipo',
+                        formatDate(draft.deliveryDate) + ' · ' + (draft.deliveryTimeMode === 'coordinate' ? 'A coordinar' : draft.deliveryWindowStart + ' – ' + draft.deliveryWindowEnd)
+                        + ' → ' + (draft.pickupDateMode === 'coordinate' ? 'Fecha a coordinar' : formatDate(draft.pickupDate) + ' · ' + (draft.pickupTimeMode === 'coordinate' ? 'A coordinar' : draft.pickupWindowStart + ' – ' + draft.pickupWindowEnd))],
+                    ].map(([Icon, label, title, detail], step) => (
+                      <button type="button" key={label} aria-label={label} onClick={() => handleWizardStepClick(step)}>
+                        <span><Icon size={18}/>{label}<Pencil size={15}/></span>
+                        <strong>{title}</strong><small>{detail}</small>
+                      </button>
+                    ))}
+                    <details>
+                      <summary>Detalle de productos y servicios</summary>
+                      {selectedItems.map(line => <div key={line.lineKey}>
+                        <span>{line.quantity} × {line.item.name}{line.comboName && ' · ' + line.comboName}</span>
+                        <b>{line.lineType === 'courtesy' ? 'Cortesía' : line.comboPricingRole === 'component' ? 'Incluido' : formatBs(getDisplayedItemSubtotalBs(line))}</b>
+                      </div>)}
+                      {selectedServices.map(service => <div key={service.id}><span>{service.quantity} × {service.name}</span><b>{formatBs(service.lineTotalBs)}</b></div>)}
+                    </details>
+                  </div>
+                ) : currentStep === 4 ? <div className="orders-wizard-review-edit" aria-label="Corregir datos del pedido">
+                  {[['Editar cliente', 0], ['Editar evento', 1], ['Editar productos', 2], ['Editar logística', 3]].map(([label, step]) => (
+                    <button key={step} type="button" className="ghost-button" onClick={() => handleWizardStepClick(step)}>{label}</button>
+                  ))}
+                </div> : null}
                 {currentStep === 0 ? (
                   <>
-                    <h4><span className="orders-section-icon"><UserRound aria-hidden="true" /></span>Informacion del cliente</h4>
+                    <h4><span className="orders-section-icon"><UserRound aria-hidden="true" /></span>{clientPage ? 'Datos del cliente' : 'Información del cliente'}</h4>
                     <p className="orders-step-help">Busca un cliente registrado o completa los datos manualmente.</p>
                     <div className="orders-form-grid" onKeyDown={handleClientFieldsArrowNavigation}>
                       <div
@@ -16490,6 +16717,17 @@ th:nth-child(1),td:nth-child(1){width:3%}th:nth-child(2),td:nth-child(2){width:8
                           }
                         }}
                       >
+                        {clientPage && selectedClientForDraft && !isClientSearchOpen && (
+                          <div className="studio-client">
+                            <b>{selectedClientForDraft.name.split(/\s+/).slice(0,2).map(word => word[0]).join('')}</b>
+                            <strong>{selectedClientForDraft.name.toLocaleLowerCase()}</strong>
+                            <span><Check /> Cliente registrado</span>
+                            <button type="button" onClick={() => {
+                              setIsClientSearchOpen(true);
+                              requestAnimationFrame(() => document.getElementById('orders-client-search')?.focus());
+                            }}><Search /> Cambiar cliente</button>
+                          </div>
+                        )}
                         <label htmlFor="orders-client-search">Cliente registrado</label>
                         <div className={`orders-client-search-control${isClientSearchOpen ? ' is-open' : ''}${draft.clientId ? ' has-selection' : ''}`}>
                           <Search aria-hidden="true" />
@@ -16505,7 +16743,7 @@ th:nth-child(1),td:nth-child(1){width:3%}th:nth-child(2),td:nth-child(2){width:8
                               ? `orders-client-option-${filteredClientOptions[activeClientResultIndex].id}`
                               : undefined}
                             value={clientSearchQuery}
-                            placeholder="Buscar por nombre, CI, telefono o empresa..."
+                            aria-label="Buscar cliente" placeholder="Buscar por nombre, CI, teléfono o empresa…"
                             onFocus={(event) => {
                               setIsClientSearchOpen(true);
                               setActiveClientResultIndex(0);
@@ -16530,7 +16768,11 @@ th:nth-child(1),td:nth-child(1){width:3%}th:nth-child(2),td:nth-child(2){width:8
                             </button>
                           ) : null}
                         </div>
-                        {isClientSearchOpen ? (
+                        {isClientSearchOpen && clientPage ? (
+                          <OrderClientResults clients={filteredClientOptions} selectedId={draft.clientId}
+                            query={clientSearchQuery} activeIndex={activeClientResultIndex}
+                            onActivate={setActiveClientResultIndex} onSelect={setClientFromSelection} onNew={clearClientFields} />
+                        ) : isClientSearchOpen ? (
                           <div id="orders-client-search-results" className="orders-client-search-results" role="listbox">
                             <button
                               type="button"
@@ -16594,76 +16836,15 @@ th:nth-child(1),td:nth-child(1){width:3%}th:nth-child(2),td:nth-child(2){width:8
                           Busca cualquier parte del nombre; por ejemplo, &ldquo;Daniela&rdquo;.
                         </small>
                       </div>
-                      <label className="orders-icon-field company" data-client-nav-field>
-                        Empresa / razon social
-                        <span>
-                          <i aria-hidden="true"><Building2 /></i>
-                          <input
-                            value={draft.companyName}
-                            onChange={(event) => setDraftField('companyName', event.target.value)}
-                            placeholder="Ingresa la empresa o razon social"
-                          />
-                        </span>
-                      </label>
-                      <label className="orders-icon-field person" data-client-nav-field>
-                        Nombre cliente *
-                        <span>
-                          <i aria-hidden="true"><UserRound /></i>
-                          <input
-                            value={draft.customerName}
-                            onChange={(event) => setDraftField('customerName', event.target.value)}
-                            placeholder="Ingresa el nombre completo"
-                          />
-                        </span>
-                      </label>
-                      <label className="orders-icon-field document" data-client-nav-field>
-                        CI / Carnet
-                        <span>
-                          <i aria-hidden="true"><CircleUserRound /></i>
-                          <input
-                            value={draft.customerCi}
-                            onChange={(event) => setDraftField('customerCi', event.target.value)}
-                            placeholder="Opcional"
-                          />
-                        </span>
-                      </label>
-                      <label className="orders-icon-field whatsapp" data-client-nav-field>
-                        WhatsApp / Celular *
-                        <span>
-                          <i aria-hidden="true"><MessageCircle /></i>
-                          <input
-                            value={draft.customerPhone}
-                            onChange={(event) => setDraftField('customerPhone', event.target.value)}
-                            placeholder="Ej: 75976197"
-                          />
-                        </span>
-                      </label>
-                      <label className="orders-icon-field phone" data-client-nav-field>
-                        Telefono de referencia
-                        <span>
-                          <i aria-hidden="true"><Phone /></i>
-                          <input
-                            value={draft.customerReferencePhone}
-                            onChange={(event) => setDraftField('customerReferencePhone', event.target.value)}
-                            placeholder="Ej: 2 1234567"
-                          />
-                        </span>
-                      </label>
-                      <label className="orders-icon-field location" data-client-nav-field>
-                        Ciudad
-                        <span>
-                          <i aria-hidden="true"><MapPin /></i>
-                          <input
-                            value={draft.city}
-                            onChange={(event) => setDraftField('city', event.target.value)}
-                            placeholder="Ingresa la ciudad"
-                          />
-                        </span>
-                      </label>
+                      {(clientPage ? ['person','company','whatsapp','phone','document','location']
+                        : ['company','person','document','whatsapp','phone','location']).map(key => (
+                        <Fragment key={key}>{clientFields[key]}</Fragment>
+                      ))}
                       {(!draft.recordId || draft.entityType === 'contract') ? (
                         <>
+                          {clientPage && <h4 className="studio-register"><BookOpen /> Registro del contrato</h4>}
                           <label className="orders-icon-field book" data-client-nav-field>
-                            Codigo del libro
+                            Código del libro
                             <span>
                               <i aria-hidden="true"><BookOpen /></i>
                               <select value={draft.recordId ? 'manual' : draft.documentCodeMode} onChange={(event) => setDraftField('documentCodeMode', event.target.value)} disabled={Boolean(draft.recordId)}>
@@ -16675,7 +16856,7 @@ th:nth-child(1),td:nth-child(1){width:3%}th:nth-child(2),td:nth-child(2){width:8
                           </label>
                           {(draft.recordId || draft.documentCodeMode !== 'auto') ? (
                             <label data-client-nav-field>
-                              Numero o codigo *
+                              {clientPage ? 'Número *' : 'Número o código *'}
                               <input
                                 value={draft.manualDocumentCode}
                                 onChange={(event) => setDraftField('manualDocumentCode', event.target.value)}
@@ -16689,7 +16870,7 @@ th:nth-child(1),td:nth-child(1){width:3%}th:nth-child(2),td:nth-child(2){width:8
                           ) : null}
                           {draft.entityType === 'contract' ? (
                             <label className="orders-icon-field calendar" data-client-nav-field>
-                              Fecha de contrato pasado
+                              {clientPage ? 'Fecha del contrato' : 'Fecha de contrato pasado'}
                               <span>
                                 <i aria-hidden="true"><CalendarDays /></i>
                                 <input
@@ -16704,33 +16885,8 @@ th:nth-child(1),td:nth-child(1){width:3%}th:nth-child(2),td:nth-child(2){width:8
                       ) : null}
                     </div>
                     {canChooseResponsibles ? (
-                      <section className="orders-responsible-picker">
-                        <header>
-                          <div>
-                            <strong><UsersRound aria-hidden="true" />Responsable(s) del registro</strong>
-                            <span>Selecciona uno o varios responsables de este contrato o cotizacion.</span>
-                          </div>
-                          <em>{(draft.responsibleIds ?? []).length || 1} seleccionado(s)</em>
-                        </header>
-                        <div className="orders-responsible-options">
-                          {responsibleOptions.map((responsible) => {
-                            const checked = (draft.responsibleIds ?? []).includes(responsible.id);
-                            return (
-                              <label key={responsible.id} className={checked ? 'is-selected' : ''}>
-                                <input
-                                  type="checkbox"
-                                  checked={checked}
-                                  onChange={() => toggleDraftResponsible(responsible.id)}
-                                />
-                                <span>
-                                  <strong>{responsible.name}</strong>
-                                  <small>{responsible.role}</small>
-                                </span>
-                              </label>
-                            );
-                          })}
-                        </div>
-                      </section>
+                      <OrderResponsiblePicker studio={clientPage} options={responsibleOptions} selectedIds={draft.responsibleIds ?? []}
+                        currentUserId={currentResponsibleId} onChange={ids => setDraft(current => ({ ...current, responsibleIds: ids }))} />
                     ) : null}
                     <div className="orders-form-note">
                       <Info aria-hidden="true" />
@@ -16750,7 +16906,11 @@ th:nth-child(1),td:nth-child(1){width:3%}th:nth-child(2),td:nth-child(2){width:8
                   </>
                 ) : null}
 
-                {currentStep === 1 ? (
+                {eventPage ? (
+                  <OrderEventStep draft={draft} addresses={selectedClientAddresses} onAddress={setDraftAddressSource}
+                    onDate={setDraftEventDate} onField={setDraftField}
+                    onEditAddress={address => setDraft(current => ({ ...current, address, addressSource: 'manual' }))} />
+                ) : currentStep === 1 ? (
                   <>
                     <h4><span className="orders-section-icon"><CalendarDays aria-hidden="true" /></span>Informacion del evento</h4>
                     <p className="orders-step-help">
@@ -16839,20 +16999,50 @@ th:nth-child(1),td:nth-child(1){width:3%}th:nth-child(2),td:nth-child(2){width:8
                     <h4><span className="orders-section-icon"><PackageOpen aria-hidden="true" /></span>{draft.entityType === 'contract' ? 'Items para contrato' : 'Items para cotizacion'}</h4>
                     <p className="orders-step-help">Busca, agrega y ajusta precios por linea sin salir de esta vista.</p>
 
+                    {itemsPage && <nav className="items-studio-nav" aria-label="Secciones de ítems">
+                      <button type="button" onClick={() => {
+                        wizardProductSearchRef.current?.focus({preventScroll:true});
+                        wizardProductSearchRef.current?.closest('.orders-wizard-body')?.scrollTo({top:0});
+                      }}><PackageOpen /> Catálogo</button>
+                      <button type="button" onClick={event => {
+                        event.currentTarget.closest('.orders-wizard-main')?.querySelector('.orders-selected-section')?.scrollIntoView({block:'start'});
+                      }}><ClipboardCheck /> Seleccionados <b>{selectedItems.length}</b></button>
+                      <button type="button" className="items-detail" aria-controls="order-sidebar" aria-expanded={!isWizardSummaryCollapsed}
+                        onClick={event => {
+                          if (isWizardSummaryCollapsed && window.matchMedia('(max-width:1150px)').matches) {
+                            const body = event.currentTarget.closest('.orders-wizard-body');
+                            requestAnimationFrame(() => body?.scrollTo({ top: 0 }));
+                          }
+                          setIsWizardSummaryCollapsed(current => !current);
+                        }}>
+                        {isWizardSummaryCollapsed ? 'Ver detalle' : 'Ocultar detalle'} <ChevronRight />
+                      </button>
+                    </nav>}
                     <div className="orders-items-toolbar">
                       <label className="orders-search orders-icon-field">
+                        {itemsPage && "Buscar producto"}
                         <span>
                           <i aria-hidden="true"><Search /></i>
                           <input
                             type="search"
-                            placeholder="Buscar por producto, color, material..."
+                            placeholder="Buscar por producto, color o material…"
+                            ref={wizardProductSearchRef}
+                            aria-label="Buscar productos para el contrato"
                             value={itemSearch}
                             onChange={(event) => setItemSearch(event.target.value)}
+                            onKeyDown={event => {
+                              if (event.key !== 'Enter' || event.nativeEvent.isComposing) return;
+                              event.preventDefault();
+                              if (!itemsPage) quickProductRef.current?.focusFirst();
+                              else if (itemSearch.trim() && deferredItemSearch === itemSearch && visibleCatalog[0]?.type === 'product') {
+                                chooseProduct(visibleCatalog[0].item);
+                              }
+                            }}
                           />
                         </span>
                       </label>
                       <label>
-                        Categoria
+                        Categoría
                         <select value={itemCategoryFilter} onChange={(event) => setItemCategoryFilter(event.target.value)}>
                           <option value="all">Todas</option>
                           {itemCategoryOptions.map((category) => (
@@ -16861,7 +17051,7 @@ th:nth-child(1),td:nth-child(1){width:3%}th:nth-child(2),td:nth-child(2){width:8
                         </select>
                       </label>
                       <label>
-                        Facturacion
+                        Facturación
                         <select value={draft.billingMode} onChange={(event) => setDraftBillingMode(event.target.value)}>
                           <option value="sin_factura">Sin factura</option>
                           <option value="con_factura">Con factura</option>
@@ -16870,9 +17060,9 @@ th:nth-child(1),td:nth-child(1){width:3%}th:nth-child(2),td:nth-child(2){width:8
                       <label>
                         Modo de cobro
                         <select value={draft.pricingMode} onChange={(event) => setDraftPricingMode(event.target.value)}>
-                          <option value="simple">Precio unico</option>
-                          <option value="duration">Por dias y porcentajes</option>
-                          <option value="daily_schedule">Items por dia</option>
+                          <option value="simple">Precio único</option>
+                          <option value="duration">Por días y porcentajes</option>
+                          <option value="daily_schedule">Ítems por día</option>
                         </select>
                       </label>
                       <button
@@ -16887,7 +17077,19 @@ th:nth-child(1),td:nth-child(1){width:3%}th:nth-child(2),td:nth-child(2){width:8
                       </button>
                     </div>
 
-                    {itemSearch.trim() ? (
+                    {renderProductEditor()}
+                    {quickAddFeedback && !itemSearch.trim() ? <p role="status" className="orders-quick-add-feedback">{quickAddFeedback}</p> : null}
+                    {!itemsPage && itemSearch.trim() && deferredItemSearch === itemSearch && filteredCatalog.some(entry => entry.type === 'product') ? (
+                      <OrderQuickProductEntry key={`${itemSearch}:${itemCategoryFilter}`} ref={quickProductRef}
+                        entries={filteredCatalog.filter(entry => entry.type === 'product')} formatBs={formatBs}
+                        onAdd={(item, quantity) => {
+                          addDraftItem(item.id, { quantity, courtesy: isCourtesyMode });
+                          setQuickAddFeedback(`${quantity} × ${item.name} agregado(s). Puedes buscar el siguiente producto.`);
+                          setItemSearch('');
+                          requestAnimationFrame(() => wizardProductSearchRef.current?.focus());
+                        }} />
+                    ) : null}
+                    {!itemsPage && itemSearch.trim() ? (
                       <div className="orders-search-feedback" role="status">
                         <div>
                           <strong>
@@ -16934,7 +17136,7 @@ th:nth-child(1),td:nth-child(1){width:3%}th:nth-child(2),td:nth-child(2){width:8
                             }}
                             aria-expanded={isQuickItemOpen}
                           >
-                            {isQuickItemOpen ? 'Cancelar' : '+ Agregar item fuera de inventario'}
+                            {isQuickItemOpen ? 'Cancelar' : '+ Ítem fuera de inventario'}
                           </button>
                         </div>
                       </header>
@@ -17146,7 +17348,7 @@ th:nth-child(1),td:nth-child(1){width:3%}th:nth-child(2),td:nth-child(2){width:8
                       ) : null}
                     </section>
 
-                    <section className="orders-availability-strip" aria-label="Disponibilidad del inventario para estas fechas">
+                    {showQuoteAvailability && <section className="orders-availability-strip" aria-label="Disponibilidad del inventario para estas fechas">
                       <article>
                         <CalendarDays className="orders-availability-icon" aria-hidden="true" />
                         <span>Evento objetivo</span>
@@ -17199,7 +17401,7 @@ th:nth-child(1),td:nth-child(1){width:3%}th:nth-child(2),td:nth-child(2){width:8
                             : 'Cobertura lista desde proveedores'}
                         </small>
                       </article>
-                    </section>
+                    </section>}
 
                     <div className="orders-products-head">
                       <strong>Productos disponibles</strong>
@@ -17289,7 +17491,7 @@ th:nth-child(1),td:nth-child(1){width:3%}th:nth-child(2),td:nth-child(2){width:8
                                   </span>
                                 ) : null}
                               </div>
-                              <strong className="orders-product-price">{formatBs(combo.rentalPriceBs)}<small>Precio unico</small></strong>
+                              <strong className="orders-product-price">{formatBs(combo.rentalPriceBs)}<small>Precio único</small></strong>
                               <span className={`orders-product-stock-badge${comboMaxQuantity > 0 ? ' available' : ''}`}>
                                 {comboMaxQuantity > 0 ? `${comboMaxQuantity} combos` : 'Sin stock'}
                               </span>
@@ -17431,12 +17633,12 @@ th:nth-child(1),td:nth-child(1){width:3%}th:nth-child(2),td:nth-child(2){width:8
                           </div>
                           <div className="orders-product-table-details">
                             {detailParts.length > 0
-                              ? detailParts.map((part) => (
+                              ? detailParts.filter(part => !itemsPage || normalizeText(part.value) !== normalizeText(item.category)).map((part) => (
                                 <span key={`${item.id}-table-${part.label}`}>{part.value}</span>
                               ))
-                              : <span>{item.category || 'Sin detalle'}</span>}
+                              : itemsPage ? null : <span>{item.category || 'Sin detalle'}</span>}
                           </div>
-                          <strong className="orders-product-price">{formatBs(item.rentalPriceBs)}<small>Precio unico</small></strong>
+                          <strong className="orders-product-price">{formatBs(item.rentalPriceBs)}<small>Precio único</small></strong>
                           <span className={`orders-product-stock-badge${!isProvisionalCatalogItem && projectedAvailable > 0 ? ' available' : ''}`}>
                             {isProvisionalCatalogItem ? 'No descuenta' : `${projectedAvailable} disponibles`}
                           </span>
@@ -17448,9 +17650,9 @@ th:nth-child(1),td:nth-child(1){width:3%}th:nth-child(2),td:nth-child(2){width:8
                           <button
                             type="button"
                             className={isCourtesyMode ? 'ghost-button' : 'primary-button'}
-                            onClick={() => addDraftItem(item.id, { courtesy: isCourtesyMode })}
+                            onClick={() => chooseProduct(item)}
                           >
-                            {isCourtesyMode ? 'Cortesía' : 'Agregar'}
+                            {isCourtesyMode ? 'Cortesía' : itemsPage ? (selectedItemsForActiveDay.some(row => row.itemId === item.id && !row.comboId && row.lineType !== 'courtesy') ? 'Editar' : 'Elegir') : 'Agregar'}
                           </button>
                         </article>
                         );
@@ -18011,19 +18213,20 @@ th:nth-child(1),td:nth-child(1){width:3%}th:nth-child(2),td:nth-child(2){width:8
 
                 {currentStep === 3 ? (
                   <>
-                    <h4><span className="orders-section-icon"><Truck aria-hidden="true" /></span>Logistica de entrega y recojo</h4>
+                    <h4><span className="orders-section-icon"><Truck aria-hidden="true" /></span>Entrega y recojo</h4>
                     <p className="orders-step-help">Programa fechas, ventanas horarias y asignaciones sugeridas.</p>
                     <div className="orders-logistics-mode">
+                      {logisticsPage && <strong>Modalidad</strong>}
                       <button
                         type="button"
-                        className={draft.logisticsMode === 'envio' ? 'active' : ''}
+                        aria-pressed={draft.logisticsMode === 'envio'} className={draft.logisticsMode === 'envio' ? 'active' : ''}
                         onClick={() => setDraftLogisticsMode('envio')}
                       >
-                        Envio por mi equipo
+                        Envío por mi equipo
                       </button>
                       <button
                         type="button"
-                        className={draft.logisticsMode === 'recojo' ? 'active' : ''}
+                        aria-pressed={draft.logisticsMode === 'recojo'} className={draft.logisticsMode === 'recojo' ? 'active' : ''}
                         onClick={() => setDraftLogisticsMode('recojo')}
                       >
                         Recojo por cliente
@@ -18032,25 +18235,26 @@ th:nth-child(1),td:nth-child(1){width:3%}th:nth-child(2),td:nth-child(2){width:8
                     {draft.logisticsMode === 'envio' ? (
                       <div className="orders-delivery-charge-panel">
                         <div className="orders-logistics-mode orders-delivery-charge-mode">
+                          {logisticsPage && <strong>Transporte</strong>}
                           <button
                             type="button"
-                            className={draft.deliveryChargeMode !== 'extra' ? 'active' : ''}
+                            aria-pressed={draft.deliveryChargeMode !== 'extra'} className={draft.deliveryChargeMode !== 'extra' ? 'active' : ''}
                             onClick={() => setDraftDeliveryChargeMode('included')}
                           >
-                            {DELIVERY_CHARGE_MODE_META.included}
+                            {logisticsPage ? 'Envío incluido' : DELIVERY_CHARGE_MODE_META.included}
                           </button>
                           <button
                             type="button"
-                            className={draft.deliveryChargeMode === 'extra' ? 'active' : ''}
+                            aria-pressed={draft.deliveryChargeMode === 'extra'} className={draft.deliveryChargeMode === 'extra' ? 'active' : ''}
                             onClick={() => setDraftDeliveryChargeMode('extra')}
                           >
-                            {DELIVERY_CHARGE_MODE_META.extra}
+                            {logisticsPage ? 'Cobrar envío extra' : DELIVERY_CHARGE_MODE_META.extra}
                           </button>
                         </div>
                         {draft.deliveryChargeMode === 'extra' ? (
                           <div className="orders-form-grid orders-delivery-fee-grid">
                             <label>
-                              Costo extra de envio (Bs) *
+                              Costo extra de envío (Bs) *
                               <input
                                 type="number"
                                 min="0"
@@ -18073,7 +18277,7 @@ th:nth-child(1),td:nth-child(1){width:3%}th:nth-child(2),td:nth-child(2){width:8
                           </div>
                         ) : (
                           <div className="orders-form-note">
-                            El envio queda incluido porque el alquiler cubre el servicio logistico.
+                            El alquiler cubre el envío.
                           </div>
                         )}
                       </div>
@@ -18084,7 +18288,7 @@ th:nth-child(1),td:nth-child(1){width:3%}th:nth-child(2),td:nth-child(2){width:8
                           <span><Truck aria-hidden="true" /></span>
                           <div>
                             <strong>{draft.logisticsMode === 'recojo' ? 'Alistamiento para cliente' : 'Entrega al cliente'}</strong>
-                            <small>{draft.logisticsMode === 'recojo' ? 'Inventario prepara la orden para retiro.' : 'El equipo entrega en la direccion del evento.'}</small>
+                            <small>{draft.logisticsMode === 'recojo' ? 'Inventario prepara la orden para retiro.' : 'El equipo entrega en la dirección del evento.'}</small>
                           </div>
                         </header>
                         <div className="orders-logistics-fields">
@@ -18115,8 +18319,8 @@ th:nth-child(1),td:nth-child(1){width:3%}th:nth-child(2),td:nth-child(2){width:8
                         <header>
                           <span><RefreshCw aria-hidden="true" /></span>
                           <div>
-                            <strong>{draft.logisticsMode === 'recojo' ? 'Devolucion del cliente' : 'Recojo / retorno'}</strong>
-                            <small>{draft.logisticsMode === 'recojo' ? 'El cliente devuelve los items al finalizar.' : 'El equipo recoge y retorna los items.'}</small>
+                            <strong>{draft.logisticsMode === 'recojo' ? 'Devolución del cliente' : 'Recojo / retorno'}</strong>
+                            <small>{draft.logisticsMode === 'recojo' ? 'El cliente devuelve los ítems al finalizar.' : 'El equipo recoge y retorna los ítems.'}</small>
                           </div>
                         </header>
                         <div className="orders-logistics-fields">
@@ -18161,7 +18365,7 @@ th:nth-child(1),td:nth-child(1){width:3%}th:nth-child(2),td:nth-child(2){width:8
                           <strong>Entrega anticipada: revisar disponibilidad operativa</strong>
                           <small>
                             El evento es el {formatDate(draft.eventDate)} y la entrega está programada para el {formatDate(draft.deliveryDate)}.
-                            El sistema permitirá continuar y validará el stock contra la fecha del evento, pero sacar los items antes puede afectar la disponibilidad física de ese día.
+                            El sistema permitirá continuar y validará el stock contra la fecha del evento, pero sacar los ítems antes puede afectar la disponibilidad física de ese día.
                           </small>
                           {earlyDeliveryStockRisks.length > 0 ? (
                             <em>
@@ -18191,7 +18395,7 @@ th:nth-child(1),td:nth-child(1){width:3%}th:nth-child(2),td:nth-child(2){width:8
                           </select>
                         </label>
                         <label>
-                          Vehiculo sugerido
+                          Vehículo sugerido
                           <select value={draft.vehicleId} onChange={(event) => setDraftField('vehicleId', event.target.value)}>
                             <option value="">Asignar luego</option>
                             {vehicles.map((vehicle) => (
@@ -18202,7 +18406,7 @@ th:nth-child(1),td:nth-child(1){width:3%}th:nth-child(2),td:nth-child(2){width:8
                       </div>
                     ) : (
                       <div className="orders-form-note">
-                        El cliente recoge la orden. Al aprobar, se generara solo la tarea de inventario para alistar y verificar los items.
+                        El cliente recoge la orden. Al aprobar, se generará solo la tarea de inventario para alistar y verificar los ítems.
                       </div>
                     )}
 
@@ -18220,9 +18424,9 @@ th:nth-child(1),td:nth-child(1){width:3%}th:nth-child(2),td:nth-child(2){width:8
 
                 {currentStep === 4 ? (
                   <>
-                    <h4><span className="orders-section-icon"><ClipboardCheck aria-hidden="true" /></span>Revision economica y cierre</h4>
+                    <h4><span className="orders-section-icon"><ClipboardCheck aria-hidden="true" /></span>Descuento y garantía</h4>
                     {isHistoricalReconstruction && <p role="status" className="orders-numbering-help">Registro de contrato pasado: no reserva stock actual ni exige proveedor. La fecha pasada no registra una salida ni una devolución de material.</p>}
-                    {draft.entityType === 'contract' && !draft.recordId && <p role="status" className="orders-numbering-help">{recoveryError || 'La copia de recuperación se guarda después de una pausa al escribir y se conserva 24 horas en este navegador. Si cierras o recargas, usa «Recuperar borrador». No crea el contrato hasta que lo guardes.'}</p>}
+                    {draft.entityType === 'contract' && !draft.recordId && <p role="status" className="orders-numbering-help">{recoveryError || 'El borrador se conserva 24 horas en este navegador. Usa «Recuperar borrador» para retomarlo.'}</p>}
                     <p className="orders-step-help">Revisa importes antes de guardar o aprobar la cotizacion.</p>
                     <div className="orders-money-grid">
                       <div className="orders-discount-control">
@@ -18269,29 +18473,29 @@ th:nth-child(1),td:nth-child(1){width:3%}th:nth-child(2),td:nth-child(2){width:8
                         </label>
                         <small className="orders-field-live-summary is-info">
                           {generalDiscountMode === 'fixed'
-                            ? `Rebaja fija solo sobre items: ${formatBs(generalDiscountBs)}`
-                            : `Seleccionado: ${generalDiscountPercent}% solo sobre items | Rebaja: ${formatBs(generalDiscountBs)}`}
+                            ? `Rebaja fija sobre ítems: ${formatBs(generalDiscountBs)}`
+                            : `Rebaja sobre ítems: ${formatBs(generalDiscountBs)}`}
                         </small>
                       </div>
                       <label>
-                        Garantia (Bs)
+                        Garantía (Bs)
                         <input type="number" min="0" step="0.01" value={draft.guaranteeBs} onChange={(event) => setDraftField('guaranteeBs', event.target.value)} />
                         <small className="orders-field-live-summary is-info">
                           Monto registrado: {formatBs(Math.max(0, Number(draft.guaranteeBs ?? 0)))}
                         </small>
                       </label>
                       <label>
-                        Estado de pago garantia
+                        Estado de la garantía
                         <select value={draft.guaranteeStatus} onChange={(event) => setDraftField('guaranteeStatus', event.target.value)}>
                           <option value="no_validado">Debe</option>
                           <option value="validado">Pagado</option>
                         </select>
                         <small className={`orders-field-live-summary ${draft.guaranteeStatus === 'validado' ? 'is-ok' : 'is-warning'}`}>
-                          {draft.guaranteeStatus === 'validado' ? 'Garantia cobrada y registrada en caja.' : 'Garantia pendiente de cobro.'}
+                          {!Number(draft.guaranteeBs) ? 'Sin garantía' : draft.guaranteeStatus === 'validado' ? 'Pago indicado' : 'Pendiente de cobro'}
                         </small>
                       </label>
                       <label>
-                        Metodo garantia
+                        Método de pago
                         <select value={draft.guaranteePaymentMethod} onChange={(event) => setDraftField('guaranteePaymentMethod', event.target.value)} disabled={draft.guaranteeStatus !== 'validado'}>
                           <option value="efectivo">Efectivo</option>
                           <option value="qr">QR</option>
@@ -18299,8 +18503,8 @@ th:nth-child(1),td:nth-child(1){width:3%}th:nth-child(2),td:nth-child(2){width:8
                         </select>
                         <small className={`orders-field-live-summary ${draft.guaranteeStatus === 'validado' ? 'is-info' : 'is-muted'}`}>
                           {draft.guaranteeStatus === 'validado'
-                            ? `Metodo actual: ${formatPaymentMethodLabel(draft.guaranteePaymentMethod, draft.guaranteePaymentAccount)}`
-                            : 'Se activara al registrar el pago de garantia.'}
+                            ? `Método actual: ${formatPaymentMethodLabel(draft.guaranteePaymentMethod, draft.guaranteePaymentAccount)}`
+                            : 'Se activa al elegir Pagado.'}
                         </small>
                       </label>
                       {draft.guaranteeStatus === 'validado' && draft.guaranteePaymentMethod === 'qr' ? (
@@ -18320,12 +18524,13 @@ th:nth-child(1),td:nth-child(1){width:3%}th:nth-child(2),td:nth-child(2){width:8
                     </div>
 
                     <div className="orders-money-summary orders-money-summary-pro">
+                      {reviewPage && <h3>Resumen económico</h3>}
                       <div className="orders-money-row">
-                        <span>Facturacion</span>
+                        <span>Facturación</span>
                         <strong>{BILLING_MODE_META[draft.billingMode] ?? 'Sin factura'}</strong>
                       </div>
                       <div className="orders-money-row">
-                        <span>Logistica</span>
+                        <span>Logística</span>
                         <strong>{LOGISTICS_MODE_META[draft.logisticsMode] ?? 'Envio por equipo'}</strong>
                       </div>
                       {selectedClientForDraft?.prepaidEnabled ? (
@@ -18366,52 +18571,52 @@ th:nth-child(1),td:nth-child(1){width:3%}th:nth-child(2),td:nth-child(2){width:8
                       ) : null}
                       <div className="orders-money-divider" />
                       <div className="orders-money-row">
-                        <span>Items</span>
+                        <span>Ítems</span>
                         <strong>{formatBs(grossItemsSubtotalBs)}</strong>
                       </div>
                       {itemDiscountsBs > 0 ? (
                         <div className="orders-money-row muted">
-                          <span>Descuento items</span>
+                          <span>Descuento ítems</span>
                           <strong>- {formatBs(itemDiscountsBs)}</strong>
                         </div>
                       ) : null}
-                      <div className="orders-money-row muted">
-                        <span>Subtotal items</span>
+                      {(!reviewPage || itemDiscountsBs > 0) && (<div className="orders-money-row muted">
+                        <span>Subtotal ítems</span>
                         <strong>{formatBs(baseItemsSubtotalBs)}</strong>
-                      </div>
+                      </div>)}
                       {servicesSubtotalBs > 0 ? (
                         <div className="orders-money-row muted">
                           <span>Servicios</span>
                           <strong>{formatBs(servicesSubtotalBs)}</strong>
                         </div>
                       ) : null}
-                      <div className="orders-money-row">
+                      {(!reviewPage || servicesSubtotalBs > 0 || quoteSubtotalBs !== baseItemsSubtotalBs) && (<div className="orders-money-row">
                         <span>Subtotal</span>
                         <strong>{formatBs(quoteSubtotalBs)}</strong>
-                      </div>
+                      </div>)}
                       {durationPricing.mode === 'duration' ? (
                         <div className="orders-money-row muted">
-                          <span>Promocion por duracion</span>
+                          <span>Promoción por duración</span>
                           <strong>{formatBs(durationPricing.durationDiscountBs)}</strong>
                         </div>
                       ) : null}
+                      {(!reviewPage || generalDiscountBs > 0) && (<div className="orders-money-row muted">
+                        <span>{generalDiscountMode === 'fixed' ? 'Descuento fijo' : 'Descuento general (' + generalDiscountPercent + '%)'}</span>
+                        <strong>{reviewPage && generalDiscountBs > 0 ? '− ' : ''}{formatBs(generalDiscountBs)}</strong>
+                      </div>)}
                       <div className="orders-money-row muted">
-                        <span>Descuento items ({generalDiscountPercent}%)</span>
-                        <strong>{formatBs(generalDiscountBs)}</strong>
-                      </div>
-                      <div className="orders-money-row muted">
-                        <span>Garantia</span>
+                        <span>{reviewPage ? 'Garantía (aparte)' : 'Garantía'}</span>
                         <strong>{formatBs(Math.max(0, Number(draft.guaranteeBs ?? 0)))}</strong>
                       </div>
                       {draft.logisticsMode === 'envio' ? (
                         <div className="orders-money-row muted">
-                          <span>Envio por equipo</span>
+                          <span>Envío por equipo</span>
                           <strong>{quoteDeliveryFeeBs > 0 ? formatBs(quoteDeliveryFeeBs) : 'Incluido'}</strong>
                         </div>
                       ) : null}
                       {quoteDeliveryFeeBs > 0 ? (
                         <div className="orders-money-row muted">
-                          <span>Motivo envio</span>
+                          <span>Motivo del envío</span>
                           <strong>{DELIVERY_FEE_REASON_META[draft.deliveryFeeReason] ?? 'Otro motivo'}</strong>
                         </div>
                       ) : null}
@@ -18457,9 +18662,9 @@ th:nth-child(1),td:nth-child(1){width:3%}th:nth-child(2),td:nth-child(2){width:8
                 ) : null}
               </section>
 
-              <aside className="orders-catalog-panel orders-wizard-side">
+              <aside id="order-sidebar" className="orders-catalog-panel orders-wizard-side" aria-label="Detalle del pedido">
                 <header className="orders-summary-head">
-                  <h4>{draft.entityType === 'contract' ? 'Resumen de contrato' : 'Resumen de cotizacion'}</h4>
+                  <h4>{draft.entityType === 'contract' ? 'Detalle del contrato' : 'Resumen de cotizacion'}</h4>
                   <div className="orders-summary-actions">
                     <span className="orders-status-badge quote-draft">Borrador</span>
                     <button
@@ -18489,23 +18694,23 @@ th:nth-child(1),td:nth-child(1){width:3%}th:nth-child(2),td:nth-child(2){width:8
                   </article>
                   <article className="wide">
                     <MapPin className="orders-side-context-icon" aria-hidden="true" />
-                    <span>Direccion</span>
+                    <span>Dirección</span>
                     <strong>{sideSummaryAddress}</strong>
                   </article>
                 </div>
 
                 <section className="orders-summary-items-card">
-                  <h5>{draft.entityType === 'contract' ? 'Items del contrato' : 'Items de la cotizacion'}</h5>
+                  <h5>{draft.entityType === 'contract' ? 'Ítems y servicios (' + (selectedItems.length + selectedServices.length) + ')' : 'Items de la cotizacion'}</h5>
                   <div className="orders-selected-list compact orders-summary-items">
                     {selectedItems.length === 0 && selectedServices.length === 0 ? (
                       <div className="orders-summary-empty">
                         <PackageOpen aria-hidden="true" />
-                        <strong>Aun no hay items ni servicios.</strong>
-                        <small>Agrega productos o servicios en el paso de Items.</small>
+                        <strong>Aún no hay ítems ni servicios.</strong>
+                        <small>Elige un producto o asigna un servicio.</small>
                       </div>
                     ) : (
                       <>
-                        {selectedItems.slice(0, 6).map((line) => {
+                        {(itemsPage ? selectedItems : selectedItems.slice(0, 6)).map((line) => {
                           const detailParts = getOperationalItemDetails(line);
                           const shortageLine = uncoveredStockIssues.find((issue) => issue.itemId === line.itemId);
                           const isCourtesyLine = line.lineType === 'courtesy';
@@ -18513,7 +18718,7 @@ th:nth-child(1),td:nth-child(1){width:3%}th:nth-child(2),td:nth-child(2){width:8
                             <div key={line.lineKey} className={`orders-side-line${shortageLine ? ' has-shortage' : ''}`}>
                               <span>
                                 {line.comboLineKey && selectedItems.find(entry => entry.comboLineKey === line.comboLineKey) === line ? <small className="orders-side-line-details"><b>{line.comboName}: {line.comboQuantity} combo(s) · {formatBs(selectedItems.filter(entry => entry.comboLineKey === line.comboLineKey).reduce((sum, entry) => sum + getDisplayedItemSubtotalBs(entry), 0))}</b></small> : null}
-                                {line.quantity}x {line.item.name} - {line.comboLineKey ? 'Incluido en el combo' : isCourtesyLine ? 'Cortesía' : `${formatBs(line.unitPriceBs)} c/u`}
+                                {line.quantity} × {line.item.name}<small className="orders-side-line-details">{line.comboLineKey ? 'Incluido en el combo' : isCourtesyLine ? 'Cortesía' : `${formatBs(line.unitPriceBs)} c/u`}</small>
                                 {detailParts.length > 0 ? (
                                   <small className="orders-side-line-details">
                                     {detailParts.map((part) => `${part.label}: ${part.value}`).join(' | ')}
@@ -18534,7 +18739,7 @@ th:nth-child(1),td:nth-child(1){width:3%}th:nth-child(2),td:nth-child(2){width:8
                             </div>
                           );
                         })}
-                        {selectedServices.slice(0, Math.max(0, 6 - selectedItems.length)).map((service) => (
+                        {(itemsPage ? selectedServices : selectedServices.slice(0, Math.max(0, 6 - selectedItems.length))).map((service) => (
                           <div key={service.id} className="orders-side-line is-service">
                             <span>
                               {service.quantity}x {service.name}
@@ -18567,11 +18772,11 @@ th:nth-child(1),td:nth-child(1){width:3%}th:nth-child(2),td:nth-child(2){width:8
 
                 <div className="orders-money-summary orders-money-summary-pro">
                   <div className="orders-money-row">
-                    <span>Facturacion</span>
+                    <span>Facturación</span>
                     <strong>{BILLING_MODE_META[draft.billingMode] ?? 'Sin factura'}</strong>
                   </div>
                   <div className="orders-money-row">
-                    <span>Logistica</span>
+                    <span>Logística</span>
                     <strong>{LOGISTICS_MODE_META[draft.logisticsMode] ?? 'Envio por equipo'}</strong>
                   </div>
                   {selectedClientForDraft?.prepaidEnabled ? (
@@ -18612,7 +18817,7 @@ th:nth-child(1),td:nth-child(1){width:3%}th:nth-child(2),td:nth-child(2){width:8
                   ) : null}
                   <div className="orders-money-divider" />
                   <div className="orders-money-row">
-                    <span>Items</span>
+                    <span>Ítems</span>
                     <strong>{formatBs(grossItemsSubtotalBs)}</strong>
                   </div>
                   {itemDiscountsBs > 0 ? (
@@ -18621,32 +18826,32 @@ th:nth-child(1),td:nth-child(1){width:3%}th:nth-child(2),td:nth-child(2){width:8
                       <strong>- {formatBs(itemDiscountsBs)}</strong>
                     </div>
                   ) : null}
-                  <div className="orders-money-row muted">
-                    <span>Subtotal items</span>
+                  {(!itemsPage || itemDiscountsBs > 0) && (<div className="orders-money-row muted">
+                    <span>Subtotal ítems</span>
                     <strong>{formatBs(baseItemsSubtotalBs)}</strong>
-                  </div>
+                  </div>)}
                   {servicesSubtotalBs > 0 ? (
                     <div className="orders-money-row muted">
                       <span>Servicios</span>
                       <strong>{formatBs(servicesSubtotalBs)}</strong>
                     </div>
                   ) : null}
-                  <div className="orders-money-row">
+                  {(!itemsPage || quoteSubtotalBs !== baseItemsSubtotalBs || servicesSubtotalBs > 0) && (<div className="orders-money-row">
                     <span>Subtotal</span>
                     <strong>{formatBs(quoteSubtotalBs)}</strong>
-                  </div>
+                  </div>)}
                   {durationPricing.mode === 'duration' ? (
                     <div className="orders-money-row muted">
                       <span>Promocion por duracion</span>
                       <strong>{formatBs(durationPricing.durationDiscountBs)}</strong>
                     </div>
                   ) : null}
+                  {(!itemsPage || generalDiscountBs > 0) && (<div className="orders-money-row muted">
+                    <span>{generalDiscountMode === 'fixed' ? 'Descuento fijo' : 'Descuento general (' + generalDiscountPercent + '%)'}</span>
+                    <strong>− {formatBs(generalDiscountBs)}</strong>
+                  </div>)}
                   <div className="orders-money-row muted">
-                    <span>Descuento items ({generalDiscountPercent}%)</span>
-                    <strong>{formatBs(generalDiscountBs)}</strong>
-                  </div>
-                  <div className="orders-money-row muted">
-                    <span>Garantia</span>
+                    <span>Garantía (aparte)</span>
                     <strong>
                       {formatBs(Math.max(0, Number(draft.guaranteeBs ?? 0)))}
                       {Math.max(0, Number(draft.guaranteeBs ?? 0)) > 0 ? ` | ${draft.guaranteeStatus === 'validado' ? 'Pagada' : 'Debe'}` : ''}
@@ -18654,17 +18859,17 @@ th:nth-child(1),td:nth-child(1){width:3%}th:nth-child(2),td:nth-child(2){width:8
                   </div>
                   {draft.guaranteeStatus === 'validado' && Math.max(0, Number(draft.guaranteeBs ?? 0)) > 0 ? (
                     <div className="orders-money-row muted">
-                      <span>Metodo garantia</span>
+                      <span>Método de garantía</span>
                       <strong>{formatPaymentMethodLabel(draft.guaranteePaymentMethod, draft.guaranteePaymentAccount)}</strong>
                     </div>
                   ) : null}
-                  <div className="orders-money-row muted">
+                  {(!itemsPage || Number(draft.paidAtApprovalBs) > 0) && (<div className="orders-money-row muted">
                     <span>Pago inicial</span>
                     <strong>{formatBs(Math.max(0, Number(draft.paidAtApprovalBs ?? 0)))}</strong>
-                  </div>
+                  </div>)}
                   {Math.max(0, Number(draft.paidAtApprovalBs ?? 0)) > 0 ? (
                     <div className="orders-money-row muted">
-                      <span>Metodo pago inicial</span>
+                      <span>Método de pago inicial</span>
                       <strong>{formatPaymentMethodLabel(draft.initialPaymentMethod, draft.initialPaymentAccount)}</strong>
                     </div>
                   ) : null}
@@ -18676,7 +18881,7 @@ th:nth-child(1),td:nth-child(1){width:3%}th:nth-child(2),td:nth-child(2){width:8
                   ) : null}
                   {draft.logisticsMode === 'envio' ? (
                     <div className="orders-money-row muted">
-                      <span>Envio por equipo</span>
+                      <span>Envío por equipo</span>
                       <strong>{quoteDeliveryFeeBs > 0 ? formatBs(quoteDeliveryFeeBs) : 'Incluido'}</strong>
                     </div>
                   ) : null}
@@ -18686,10 +18891,10 @@ th:nth-child(1),td:nth-child(1){width:3%}th:nth-child(2),td:nth-child(2){width:8
                       <strong>{DELIVERY_FEE_REASON_META[draft.deliveryFeeReason] ?? 'Otro motivo'}</strong>
                     </div>
                   ) : null}
-                  <div className="orders-money-row total">
+                  {!itemsPage && (<div className="orders-money-row total">
                     <span>Total estimado</span>
                     <strong>{formatBs(quoteTotalBs)}</strong>
-                  </div>
+                  </div>)}
                   {selectedClientForDraft?.prepaidEnabled ? (
                     <>
                       <div className="orders-money-row muted">
@@ -18703,6 +18908,7 @@ th:nth-child(1),td:nth-child(1){width:3%}th:nth-child(2),td:nth-child(2){width:8
                     </>
                   ) : null}
                 </div>
+              {itemsPage && <div className="detail-estimate"><span>Total estimado</span><strong>{formatBs(quoteTotalBs)}</strong></div>}
               </aside>
             </div>
 
@@ -18714,6 +18920,8 @@ th:nth-child(1),td:nth-child(1){width:3%}th:nth-child(2),td:nth-child(2){width:8
               </button>
 
               <div className="orders-modal-foot-right">
+                {wizardReturnStep === 4 && currentStep !== 4 ? <button type="button" className="ghost-button"
+                  onClick={returnToWizardSummary} disabled={isSubmitting}>Volver al resumen</button> : null}
                 {isSubmitting && submitStatusMessage ? (
                   <span className="orders-submit-progress" role="status" aria-live="polite">
                     {submitStatusMessage}
