@@ -2210,10 +2210,19 @@ export const useAppController = () => {
     }
   };
 
+  const syncQuickItems = async (payload, contract) => {
+    if (!payload.items?.some(line => line.quickItem)) return;
+    const ids = new Set(contract.items?.map(line => line.itemId));
+    // El contrato ya se guardó. Un fallo de caché no debe provocar un segundo envío.
+    const rows = await api.inventory.cachedItemsById(ids).catch(() => []);
+    if (rows.length) setItems(current => mergeProgressiveRows(current, rows));
+  };
+
   const handleCreateContract = async (payload) => {
     setError('');
     try {
       const created = await api.contracts.create({ ...getCurrentUserTrace(), ...payload });
+      await syncQuickItems(payload, created);
       setContracts((current) => (
         current.some((entry) => entry.id === created.id)
           ? current.map((entry) => (entry.id === created.id ? created : entry))
@@ -2237,6 +2246,7 @@ export const useAppController = () => {
         updatedByName: trace.userName,
         updatedByRole: trace.userRole,
       });
+      await syncQuickItems(payload, updated);
       setContracts((current) => current.map((entry) => (entry.id === updated.id ? updated : entry)));
       setHiddenContracts((current) => current.map((entry) => (entry.id === updated.id ? updated : entry)));
       return updated;
@@ -2919,10 +2929,7 @@ export const useAppController = () => {
         });
       }
       if (Array.isArray(payload?.changes?.items)) {
-        setItems(current => {
-          const confirmed = new Map(payload.changes.items.map(row => [row.id, row]));
-          return current.map(row => confirmed.get(row.id) ?? row);
-        });
+        setItems(current => mergeProgressiveRows(current, payload.changes.items));
       }
       if (Array.isArray(payload?.changes?.deliveries)) {
         setDeliveries((current) => {

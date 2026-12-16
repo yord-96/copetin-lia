@@ -5245,14 +5245,19 @@ th:nth-child(1),td:nth-child(1){width:3%}th:nth-child(2),td:nth-child(2){width:8
     });
     return draft.items
       .map((line, index) => {
-        const item = itemById.get(String(line.itemId)) ?? (line.quickItem
+        // El catálogo puede tardar en incluir el producto recién creado.
+        // Usar el nombre guardado solo para mostrarlo, sin volver a solicitar su alta.
+        const quickInfo = line.quickItem ?? (line.itemId && line.itemName && String(line.lineKey).startsWith('item-quick-')
+          ? { name: line.itemName }
+          : null);
+        const item = itemById.get(String(line.itemId)) ?? (quickInfo
           ? {
             id: line.itemId,
-            name: [line.quickItem.name, line.quickItem.color, line.quickItem.material].filter(Boolean).join(' '),
-            category: line.quickItem.category || 'Sin categoria',
-            brand: line.quickItem.material || '',
-            itemColor: line.quickItem.color || '',
-            rentalPriceBs: Number(line.unitPriceBs ?? line.quickItem.rentalPriceBs ?? 0),
+            name: [quickInfo.name, quickInfo.color, quickInfo.material].filter(Boolean).join(' '),
+            category: quickInfo.category || 'Sin categoria',
+            brand: quickInfo.material || '',
+            itemColor: quickInfo.color || '',
+            rentalPriceBs: Number(line.unitPriceBs ?? quickInfo.rentalPriceBs ?? 0),
             availableStock: 0,
             totalStock: 0,
             controlsStock: line.controlsStock ?? false,
@@ -6394,6 +6399,7 @@ th:nth-child(1),td:nth-child(1){width:3%}th:nth-child(2),td:nth-child(2){width:8
       lineKey: getDraftLineKey(line, index),
       itemId: line.itemId,
       quantity: line.quantity,
+      itemName: line.itemName,
       originalQuantity: Math.max(0, Math.trunc(Number(line.quantity ?? 0))),
       unitPriceBs,
       lineTotalBs: effectiveLineTotalBs,
@@ -7552,7 +7558,7 @@ th:nth-child(1),td:nth-child(1){width:3%}th:nth-child(2),td:nth-child(2){width:8
   const setDraftItemQuantity = (lineKeyOrItemId, quantityValue) => {
     const draftLine = draft.items.find((line) => (line.lineKey ?? line.itemId) === lineKeyOrItemId);
     const itemId = draftLine?.itemId ?? lineKeyOrItemId;
-    const item = items.find((entry) => entry.id === itemId) ?? draft.items.find((line) => (line.lineKey ?? line.itemId) === lineKeyOrItemId && line.quickItem);
+    const item = itemById.get(String(itemId)) ?? selectedItems.find((line) => line.lineKey === lineKeyOrItemId)?.item;
     if (!item) return;
     const cleanedValue = cleanIntegerInput(quantityValue);
     if (String(quantityValue ?? '') === '' || cleanedValue === '') {
@@ -8030,6 +8036,9 @@ th:nth-child(1),td:nth-child(1){width:3%}th:nth-child(2),td:nth-child(2){width:8
       return '';
     }
     if (stepIndex === 2) {
+      if (isQuickItemOpen && (quickItemDraft.name.trim() || quickItemDraft.color.trim() || quickItemDraft.material.trim() || Number(quickItemDraft.rentalPriceBs))) {
+        return 'Pulsa «Crear y agregar» o cancela el ítem fuera de inventario antes de continuar.';
+      }
       if (!selectedItems.length && !selectedServices.length) return 'Agrega al menos un item o servicio para continuar.';
       if (!bypassStockValidation && uncoveredStockIssues.length) {
         const issue = uncoveredStockIssues[0];

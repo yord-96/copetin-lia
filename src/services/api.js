@@ -3972,6 +3972,10 @@ export const api = {
     ensureCollectionsLoaded: (names, reason) => ensureServerCollectionsLoaded(names, reason),
   },
   inventory: {
+    cachedItemsById: async (ids) => {
+      const state = await exportLocalCollections(['items']);
+      return (state?.items ?? []).filter(item => ids.has(item.id));
+    },
     getItemLoanDocument: async (id, { signal } = {}) => {
       const controller = new AbortController();
       const abort = () => controller.abort();
