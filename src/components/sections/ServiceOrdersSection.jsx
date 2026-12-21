@@ -6,6 +6,7 @@ import { composeOrdersItemsReportEntry, loadOrdersItemsReportEntries } from '../
 import { buildOrdersItemsReport } from '../../utils/ordersItemsReport.js';
 import { updateDraftEventDate } from '../../utils/draftEventDate.js';
 import OrderResponsiblePicker from './OrderResponsiblePicker.jsx';
+import { isPastStockPeriod } from '../../utils/stockPeriod.js';
 import ProductEditor from './ProductEditor.jsx';
 import OrderQuickProductEntry from './OrderQuickProductEntry.jsx';
 import './order-wizard-fast.css';
@@ -5580,18 +5581,16 @@ th:nth-child(1),td:nth-child(1){width:3%}th:nth-child(2),td:nth-child(2){width:8
   const isHistoricalReconstruction = useMemo(() => {
     if (!canReconstructHistoricalContracts(currentUser) || draft.entityType !== 'contract' || draft.recordId) return false;
     if (draft.documentCodeMode !== 'manual') return false;
-    // En una reconstruccion manual manda la fecha historica del evento.
-    // pickupDate y deliveryDate nacen con valores futuros en el borrador nuevo y
-    // no deben reactivar la validacion de stock/proveedor de una operacion pasada.
-    const historicalEventDate = getDateKey(draft.eventDate || draft.contractDate);
-    const todayKey = getDateKey(new Date());
-    return Boolean(historicalEventDate && todayKey && historicalEventDate < todayKey);
+    // El evento puede haber terminado mientras el material sigue reservado.
+    return isPastStockPeriod(draft, getDateKey(new Date()));
   }, [
     currentUser,
-    draft.contractDate,
     draft.documentCodeMode,
     draft.entityType,
     draft.eventDate,
+    draft.deliveryDate,
+    draft.pickupDate,
+    draft.pickupDateMode,
     draft.recordId,
   ]);
 
@@ -17504,7 +17503,7 @@ th:nth-child(1),td:nth-child(1){width:3%}th:nth-child(2),td:nth-child(2){width:8
                               <span className={`orders-product-stock-badge${comboMaxQuantity > 0 ? ' available' : ''}`}>
                                 {comboMaxQuantity > 0 ? `${comboMaxQuantity} combos` : 'Sin stock'}
                               </span>
-                              <span className="orders-catalog-card-chip">Combo</span>
+
                               <button
                                 type="button"
                                 className="primary-button"
@@ -17641,6 +17640,7 @@ th:nth-child(1),td:nth-child(1){width:3%}th:nth-child(2),td:nth-child(2){width:8
                             ) : null}
                           </div>
                           <div className="orders-product-table-details">
+                            {Number(draftQuantityByItem.get(item.id)) > 0 && <span>Seleccionados: {draftQuantityByItem.get(item.id)}</span>}
                             {detailParts.length > 0
                               ? detailParts.filter(part => !itemsPage || normalizeText(part.value) !== normalizeText(item.category)).map((part) => (
                                 <span key={`${item.id}-table-${part.label}`}>{part.value}</span>
@@ -17651,11 +17651,6 @@ th:nth-child(1),td:nth-child(1){width:3%}th:nth-child(2),td:nth-child(2){width:8
                           <span className={`orders-product-stock-badge${!isProvisionalCatalogItem && projectedAvailable > 0 ? ' available' : ''}`}>
                             {isProvisionalCatalogItem ? 'No descuenta' : `${projectedAvailable} disponibles`}
                           </span>
-                          {Number(draftQuantityByItem.get(item.id) ?? 0) > 0 ? (
-                            <span className="orders-catalog-card-chip">x{draftQuantityByItem.get(item.id)}</span>
-                          ) : (
-                            <span />
-                          )}
                           <button
                             type="button"
                             className={isCourtesyMode ? 'ghost-button' : 'primary-button'}
@@ -17886,7 +17881,7 @@ th:nth-child(1),td:nth-child(1){width:3%}th:nth-child(2),td:nth-child(2){width:8
                                     ))}
                                   </select>
                                 ) : null}
-                                {!bypassStockValidation && !isProvisionalItem ? (
+                                {!bypassStockValidation && !isProvisionalItem && !hasUncoveredShortage ? (
                                   <button
                                     type="button"
                                     className={`orders-line-provider-link${supplierCoverageLines.length > 0 ? ' has-provider' : ''}`}

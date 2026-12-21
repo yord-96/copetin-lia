@@ -51,7 +51,7 @@ export default function ProductEditor({ line, editing, available, previous, cove
     {!skip && <div className="config-supply" data-short={missing > 0}>
       <span role="status">{missing === 1 ? 'Falta 1 unidad por cubrir' : missing ? 'Faltan ' + missing + ' u. por cubrir' : 'Disponibilidad cubierta'}
         <small>Demanda total {requested} u. · Proveedores {covered} u.</small></span>
-      <button type="button" onClick={() => save(true)}>Guardar y asignar proveedor</button>
+      <button type="button" onClick={() => save(true)}>{editing ? 'Guardar' : 'Agregar ítem'} y asignar proveedor</button>
     </div>}
     <footer><span>Subtotal<b>{formatBs(subtotal({...line, ...fields, lineTotalBs: total}))}</b></span>
       <button type="button" onClick={onClose}>Cancelar</button>
