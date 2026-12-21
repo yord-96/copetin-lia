@@ -44,3 +44,11 @@ test('single half-sheet slip preserves period and amounts and escapes entered te
   assert.equal(html.includes('<script>'), false);
   assert.throws(() => buildAttendancePaymentSlip({ person, draft: { ...draft, representative: '' }, filters: {}, reference: '' }));
 });
+
+test('50 h 12 min at Bs 12.50 pays Bs 627.50 and displays decimal hours', () => {
+  const worker = { ...person, minutes: 3012 };
+  const input = { mode: 'hourly', hourRate: '12.50', position: 'Operario', representative: draft.representative, date: draft.date };
+  assert.equal(calculateAttendancePayment(worker, input).net, 627.50);
+  const html = buildAttendancePaymentSlip({ person: worker, draft: input, filters: {}, reference: 'BP-TEST' });
+  assert.ok(html.includes('50:12 h = 50,20 h'));
+});

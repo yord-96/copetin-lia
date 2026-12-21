@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { api } from '../../services/api';
-import { getAttendanceDateKey, formatAttendanceSpan } from '../../utils/attendanceAnalysis.js';
-import { buildAttendancePaymentSlip, calculateAttendancePayment } from '../../utils/attendancePaymentSlip.js';
+import { getAttendanceDateKey } from '../../utils/attendanceAnalysis.js';
+import { buildAttendancePaymentSlip, calculateAttendancePayment, formatPaymentHours } from '../../utils/attendancePaymentSlip.js';
 
 export default function AttendancePaymentSlip({ people, filters, actorId, onBack }) {
   const [personId, setPersonId] = useState(people.length === 1 ? people[0].id : '');
@@ -55,7 +55,7 @@ export default function AttendancePaymentSlip({ people, filters, actorId, onBack
         <label>Representante de la empresa<input required maxLength="80" value={draft.representative} disabled={busy} onChange={event => change('representative', event.target.value)} placeholder="Nombre para la firma" /></label>
         <label>Fecha de emisión<input type="date" required value={draft.date} disabled={busy} onChange={event => change('date', event.target.value)} /></label>
       </div>
-      {person && <div className="attendance-payment-summary"><strong>{person.name}</strong><span>{person.workedDays} días con horas válidas · {formatAttendanceSpan(person.minutes)} h calculadas</span><span>{person.pending} entradas abiertas · {person.issues} incidencias (no suman horas)</span></div>}
+      {person && <div className="attendance-payment-summary"><strong>{person.name}</strong><span>{person.workedDays} días con horas válidas · {formatPaymentHours(person.minutes)} (horas:minutos y horas decimales)</span><span>{person.pending} entradas abiertas · {person.issues} incidencias (no suman horas)</span></div>}
       <div className="attendance-payment-fields">
         <label>Forma de cálculo<select value={draft.mode} disabled={busy} onChange={event => change('mode', event.target.value)}><option value="hourly">Pago por hora trabajada</option><option value="fixed">Importe acordado para el período</option></select></label>
         {draft.mode === 'hourly' ? amount('hourRate', 'Tarifa ordinaria (Bs/h)') : amount('salary', 'Salario del período (Bs)', { placeholder: 'Opcional; en blanco para completar a mano' })}

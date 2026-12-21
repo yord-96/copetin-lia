@@ -26,8 +26,9 @@ export async function prepareAllAttendanceSlips({ state, period, maxIntervalHour
     const reference = `BP-${date.replaceAll('-', '')}-${crypto.randomUUID().slice(0, 6).toUpperCase()}`;
     const draft = { mode: 'fixed', salary: '', extraHours: '', extraRate: '', bonus: '', advances: cash?.advances || '', discounts: cash?.discounts || '', paid: '',
       position: user?.position || user?.jobTitle || '', representative: 'Marisol Sequeiros', date, notes: '' };
-    const html = buildAttendancePaymentSlip({ person: { ...person, workedDays: person.days ?? '', minutes: person.minutes }, draft, filters: period, reference, allowBlankPosition: true });
-    const metadata = { reference, personKey: person.id, personName: person.name, ...period, date };
+    const slipNumber = await archive.reserveSlipNumber?.() ?? saved.length + pending.length + 1;
+    const html = buildAttendancePaymentSlip({ slipNumber, person: { ...person, workedDays: person.days ?? '', minutes: person.minutes }, draft, filters: period, reference, allowBlankPosition: true });
+    const metadata = { slipNumber, reference, personKey: person.id, personName: person.name, ...period, date };
     pending.push({ html, fileName: reference + '.pdf', metadata, index: rows.length });
     rows.push(null);
   }

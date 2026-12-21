@@ -6,7 +6,7 @@ import { buildAttendanceBasicReport, buildAttendanceBasicReportHtml } from '../.
 import { validateSlipPrintPeriod } from '../../src/utils/attendanceSlipBatch.js';
 import { listAttendanceSlips, readAttendanceSlip } from '../storage/attendanceSlipStore.js';
 import { buildWorkedHoursRegister, buildWorkedHoursRegisterHtml } from '../../src/utils/workedHoursRegister.js';
-import { saveAttendanceSlip } from '../storage/attendanceSlipStore.js';
+import { saveAttendanceSlip, reserveSlipNumber } from '../storage/attendanceSlipStore.js';
 import { canManageAttendance } from '../../src/utils/attendanceManagement.js';
 import { Router } from 'express';
 import fs from 'node:fs/promises';
@@ -819,7 +819,7 @@ router.post('/__copetin_db/attendance/slips-print', requireInternalKey, async (r
     if (!task) {
       task = (async () => {
         const prepared = await prepareAllAttendanceSlips({ state: snapshot.state, period, actor, maxIntervalHours: req.body?.maxIntervalHours ?? 18,
-          archive: { list: listAttendanceSlips, save: saveAttendanceSlip },
+          archive: { list: listAttendanceSlips, save: saveAttendanceSlip, reserveSlipNumber },
           renderBatch: documents => renderAttendanceSlipBatch(documents, async ({ html, fileName }) => renderHtmlDocumentToPdf({ html: await embedContractAssets(html), fileName })),
         });
         return buildAttendanceSlipsPrint(prepared.rows, readAttendanceSlip);
@@ -881,8 +881,9 @@ router.post('/__copetin_db/documents/render-pdf', requireInternalKey, async (req
       return;
     }
 
+    const slipNumber = slipActor ? await reserveSlipNumber() : undefined;
     const result = await renderHtmlDocumentToPdf({
-      html,
+      html: slipActor ? html.replace('N° {{SLIP_NUMBER}}</span>', 'N° ' + slipNumber + '</span>') : html,
       baseUrl: req.body?.baseUrl,
       fileName: req.body?.fileName,
     });
@@ -893,7 +894,7 @@ router.post('/__copetin_db/documents/render-pdf', requireInternalKey, async (req
     res.setHeader('Cache-Control', 'private, max-age=0, must-revalidate');
     res.setHeader('X-Document-Cache', result.cacheHit ? 'HIT' : 'MISS');
     res.setHeader('X-Document-Key', result.cacheKey);
-    if (req.body?.slip && slipActor) await saveAttendanceSlip(result.buffer, req.body.slip, slipActor);
+    if (req.body?.slip && slipActor) await saveAttendanceSlip(result.buffer, { ...req.body.slip, slipNumber }, slipActor);
     res.send(result.buffer);
   } catch (error) {
     next(error);
