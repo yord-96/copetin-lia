@@ -87,6 +87,7 @@ export function reconcileContractDocumentPayments(contract, rental, movements = 
     // Partial replacements do not prove the original full deposit remains valid.
     if (Math.abs(received - Number(entry.amountBs)) > .01) continue;
     for (const row of replacements) used.add(row.id);
+    entry.documentReplacementIds = replacements.map(row => row.id);
     voidedLedgerIds.delete(entry.id);
   }
   // Historical initial payments may have no cash ID. Link their receipt before

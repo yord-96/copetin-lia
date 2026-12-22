@@ -9251,6 +9251,29 @@ export const buildContractDocumentHtml = ({
     return entry?.type === 'note' ? 'INFORMATIVO' : 'ANOTADO';
   };
   if (documentKind === 'book' || documentKind === 'book_quote') {
+    const receipts = cashMovements.filter(row => !row.deletedAt && !isVoidedCashMovement(row));
+    const byId = new Map(receipts.filter(row => row.id).map(row => [row.id, row]));
+    const byCode = new Map(receipts.filter(row => row.receiptCode).map(row => [row.receiptCode, row]));
+    const paymentLabel = (receipt, fallback = {}) => {
+      const method = String(receipt?.paymentMethod || fallback.paymentMethod || '').trim().toLowerCase();
+      const account = String(receipt?.paymentAccount || (method === String(fallback.paymentMethod || '').toLowerCase() && fallback.paymentAccount) || '').trim().toUpperCase();
+      if (method === 'efectivo' || method === 'cash') return 'Efectivo';
+      if (method === 'qr' || method === 'transferencia') {
+        return [method === 'qr' ? 'QR' : 'Transferencia', account].filter(Boolean).join(' ');
+      }
+      return method || account || 'Sin dato';
+    };
+    const bookPayments = entry => {
+      if (entry.type === 'note' || (entry.type === 'guarantee' && entry.sourceDepositId)) return [];
+      if (isGuaranteeDamageApplication(entry)) return [{ method: 'Garantía retenida' }];
+      const receipt = byId.get(entry.cashMovementId) || byCode.get(entry.cashReceiptCode);
+      if (entry.documentReplacementIds) return entry.documentReplacementIds.map(id => {
+        const part = byId.get(id);
+        return { method: paymentLabel(part), amountBs: part?.amountBs, code: part?.receiptCode };
+      });
+      if (!receipt && !entry.isCashRegistered && ['charge','guarantee'].includes(entry.type)) return [];
+      return [{ method: paymentLabel(receipt, entry) }];
+    };
     const bookData = {
       code: mainCode, customer: documentCustomerName, documentLabel: isQuoteDocument ? 'COTIZACION' : 'CONTRATO',
       eventDate: formatDocumentDate(contract?.eventDate ?? rental?.eventDate),
@@ -9270,6 +9293,8 @@ export const buildContractDocumentHtml = ({
         guaranteePendingBs: pendingGuaranteeBs, damagePendingBs: economicPendingDamageBs,
         refundedBs: economicTotalsForDocument.refundsBs, totalPendingBs: totalPendingNowBs,
         movements: economicLedgerRowsForDocument.map(entry => ({
+          id: entry.id, kind: entry.type, sourceDepositId: entry.sourceDepositId,
+          payments: bookPayments(entry),
           date: entry?.createdAt ? formatDateTime(entry.createdAt) : (entry?.date ? formatDocumentDate(entry.date) : '-'),
           type: economicTypeLabel(entry), amountBs: entry?.type === 'note' ? null : Number(entry?.amountBs ?? entry?.amount ?? 0),
           note: String(entry?.note ?? '').trim(), author: String(entry?.editedByName ?? entry?.createdByName ?? '').trim(),

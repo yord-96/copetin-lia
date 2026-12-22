@@ -22,8 +22,34 @@ test('book shares contract balances, separates guarantee and excludes void movem
   assert.equal(data.economic.movements.length,2);
   const html=buildContractDocumentHtml(fixture);
   assert.match(html,/ESTADO ECONÓMICO DEL CONTRATO/);assert.match(html,/RC-15606/);
-  assert.match(html,/DINERO SEPARADO/);assert.doesNotMatch(html,/ANULADO NO MOSTRAR/);
+  assert.match(html,/Incluye Bs 100,00 de garantía/);
+  assert.doesNotMatch(html,/DINERO SEPARADO|ANULADO NO MOSTRAR/);
+  assert.match(html,/Sin dato/);
+  assert.match(html,/Por cobrar · Servicio Bs 30,00/);
   assert.deepEqual(fixture,before);
   fixture.contract.economicLedger.push(...Array.from({length:9},(_,i)=>({id:'note'+i,type:'note',note:'NOTA '+i,createdAt:'2026-12-09T12:00:00Z'})));
   assert.match(buildContractDocumentHtml(fixture),/NOTA 8/);
+});
+
+test('book shows the receipt channel, including bank, without changing balances', () => {
+  const fixture = bookEconomicFixture();
+  fixture.contract.economicLedger[0].paymentMethod = 'efectivo';
+  assert.match(buildContractDocumentHtml(fixture), /Efectivo/);
+  for (const bank of ['CIDRE', 'MERCANTIL']) {
+    fixture.cashMovements = [{id:'m', receiptCode:'RC-15606', paymentMethod:'qr', paymentAccount:bank}];
+    const html = buildContractDocumentHtml(fixture);
+    assert.ok(html.includes('QR ' + bank));
+    assert.doesNotMatch(html, /Efectivo/);
+    assert.match(html, /Por cobrar · Servicio Bs 30,00/);
+  }
+});
+
+test('fully paid book shows one payment including its guarantee, without empty balances', () => {
+  const fixture = bookEconomicFixture();
+  Object.assign(fixture.contract.economicLedger[0], { amountBs:330, contractAllocationBs:230, paymentMethod:'qr', paymentAccount:'MERCANTIL' });
+  const html = buildContractDocumentHtml(fixture).split('<section class="book-economic">')[1];
+  assert.match(html, /PAGADO/);
+  assert.match(html, /QR MERCANTIL/);
+  assert.match(html, /330,00/);
+  assert.doesNotMatch(html, /Por cobrar|DINERO SEPARADO/);
 });

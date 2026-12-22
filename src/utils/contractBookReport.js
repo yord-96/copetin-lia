@@ -73,19 +73,45 @@ export function buildContractBookReport({
     </tr>
   `; }).join('');
 
-  const moneyCell = (label, value) => '<td><span>' + escape(label) + '</span><strong>Bs ' + amount(value) + '</strong></td>';
+  const movements = economic?.movements ?? [];
+  const deposits = new Set(movements.filter(row => row.kind === 'deposit' && row.id).map(row => row.id));
+  const allocations = new Map();
+  const history = movements.filter(row => {
+    if (row.kind !== 'guarantee' || !deposits.has(row.sourceDepositId)) return true;
+    allocations.set(row.sourceDepositId, (allocations.get(row.sourceDepositId) || 0) + row.amountBs);
+    return false;
+  });
+  const renderMovement = row => {
+    const parts = row.payments ?? [];
+    const payment = parts.map(part => escape(part.method) +
+      (part.amountBs == null ? '' : ' · ' + amount(part.amountBs))).join('<br>');
+    const receipt = parts.map(part => part.code).filter(Boolean).map(escape).join('<br>');
+    const reserved = allocations.get(row.id);
+    const detail = [
+      row.kind === 'deposit' ? 'Pago' : escape(row.type),
+      escape(row.note),
+      reserved ? 'Incluye Bs ' + amount(reserved) + ' de garantía' : '',
+      row.author ? 'Reg. ' + escape(row.author) : '',
+    ].filter(Boolean).join('<br>');
+    return `<tr><td>${escape(row.date)}</td><td>${detail}</td><td><b>${payment || '—'}</b></td>
+      <td>${receipt || escape(row.status)}</td><td class="number">${row.amountBs == null ? '—' : amount(row.amountBs)}</td></tr>`;
+  };
+  const pending = economic ? [
+    ['Servicio', economic.servicePendingBs], ['Garantía', economic.guaranteePendingBs], ['Daños y faltantes', economic.damagePendingBs]
+  ].filter(([, value]) => value > 0.005) : [];
+  const singleBalance = pending.length === 1 && economic.status.startsWith('TOTAL PENDIENTE')
+    && Math.abs(pending[0][1] - economic.totalPendingBs) < 0.005;
   const economicHtml = economic ? `<section class="book-economic">
-    <div class="economic-heading"><b>ESTADO ECONÓMICO DEL CONTRATO</b><strong>${escape(economic.status)}</strong></div>
-    <table class="economic-summary"><tbody>
-      <tr>${moneyCell('Total servicio', economic.serviceTotalBs)}${moneyCell('Pagado al servicio', economic.servicePaidBs)}${moneyCell('Saldo del servicio', economic.servicePendingBs)}</tr>
-      <tr>${moneyCell('Garantía acordada', economic.guaranteeBs)}${moneyCell('Garantía pagada', economic.guaranteePaidBs)}${moneyCell('Garantía pendiente', economic.guaranteePendingBs)}</tr>
-      <tr>${moneyCell('Daños / faltantes pendientes', economic.damagePendingBs)}${moneyCell('Devuelto al cliente', economic.refundedBs)}${moneyCell('Total pendiente', economic.totalPendingBs)}</tr>
-    </tbody></table>
-    <p class="note">Saldo del servicio + garantía pendiente + daños/faltantes pendientes = total pendiente. Apartar garantía no es un pago adicional al alquiler.</p>
-    <h2>HISTORIAL DE MOVIMIENTOS (${economic.movements.length})</h2>
-    <table class="economic-history"><colgroup><col style="width:18%"><col style="width:18%"><col style="width:13%"><col style="width:35%"><col style="width:16%"></colgroup>
-      <thead><tr><th>FECHA Y HORA</th><th>MOVIMIENTO</th><th>IMPORTE Bs</th><th>DETALLE / REGISTRADO POR</th><th>RECIBO / ESTADO</th></tr></thead>
-      <tbody>${economic.movements.map(row => `<tr><td>${escape(row.date)}</td><td>${escape(row.type)}</td><td class="number">${row.amountBs == null ? '—' : amount(row.amountBs)}</td><td>${escape(row.note || 'Sin detalle adicional')}${row.author ? '<br><b>REG.: ' + escape(row.author) + '</b>' : ''}</td><td>${escape(row.status)}</td></tr>`).join('') || '<tr><td colspan="5">Sin movimientos económicos registrados.</td></tr>'}</tbody>
+    <div class="economic-heading"><b>ESTADO ECONÓMICO DEL CONTRATO</b><strong>${singleBalance ? 'Por cobrar · ' + pending[0][0] + ' Bs ' + amount(economic.totalPendingBs) : escape(economic.status)}</strong></div>
+    <div class="economic-summary">
+      <span>Servicio pagado <b>Bs ${amount(economic.servicePaidBs)}</b></span>
+      <span>Garantía pagada <b>Bs ${amount(economic.guaranteePaidBs)}</b></span>
+      ${economic.refundedBs > 0 ? '<span>Devuelto <b>Bs ' + amount(economic.refundedBs) + '</b></span>' : ''}
+    </div>
+    ${!singleBalance && pending.length && economic.totalPendingBs > 0 ? '<div class="pending">Por cobrar · ' + pending.map(([label, value]) => label + ' Bs ' + amount(value)).join(' · ') + '</div>' : ''}
+    <table class="economic-history"><colgroup><col style="width:19%"><col style="width:32%"><col style="width:19%"><col style="width:16%"><col style="width:14%"></colgroup>
+      <thead><tr><th>FECHA Y HORA</th><th>MOVIMIENTO Y DETALLE</th><th>MEDIO DE PAGO</th><th>RECIBO / ESTADO</th><th>IMPORTE Bs</th></tr></thead>
+      <tbody>${history.map(renderMovement).join('') || '<tr><td colspan="5">Sin movimientos económicos registrados.</td></tr>'}</tbody>
     </table>
   </section>` : '';
 
@@ -258,12 +284,13 @@ export function buildContractBookReport({
 
   .book-economic { margin-top: 10px; }
   .economic-heading { display:flex; justify-content:space-between; gap:8px; margin-bottom:5px; font-size:9pt; break-after:avoid; }
-  .economic-summary { break-inside:avoid; }
-  .economic-summary td { width:33.33%; background:#f3f6f8; padding:5px; }
-  .economic-summary span { display:block; font-size:7pt; margin-bottom:3px; }
-  .economic-summary strong { display:block; font-size:10pt; }
-  .book-economic h2 { font-size:8pt; margin:8px 0 4px; break-after:avoid; }
-  .economic-history td { font-size:7pt; overflow-wrap:anywhere; vertical-align:top; }
+  .economic-heading {background:#243e54;color:white;padding:6px;margin:0}
+  .economic-summary {display:flex;justify-content:space-between;gap:5px;background:#edf3f6;padding:6px;font-size:8pt;break-after:avoid}
+  .economic-summary b {white-space:nowrap}
+  .book-economic .pending {background:#fff1cc;padding:5px;font-size:8pt;break-after:avoid}
+  .economic-history tr {break-inside:avoid}
+  .economic-history td {font-size:8pt;line-height:1.3;padding:4px;overflow-wrap:anywhere;vertical-align:top}
+
   @media print {
     th,
     .subtotal,
@@ -369,12 +396,12 @@ ${dayStyle}
       <td class="number">${amount(totalBs)}</td>
     </tr>
 
-    <tr class="grand">
+    ${economic && !replacementBs ? '' : `<tr class="grand">
       <th colspan="2">TOTAL ALQUILER + REPOSICIÓN</th>
       <td class="number">
         ${amount(Number(totalBs) + replacementBs)}
       </td>
-    </tr>
+    </tr>`}
 
     <tr>
       <th colspan="2">GARANTÍA (SEPARADA DEL ALQUILER)</th>
