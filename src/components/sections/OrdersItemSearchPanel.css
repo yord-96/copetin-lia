@@ -22,3 +22,7 @@ html[data-theme="dark"] .orders-item-search-table th{background:#16365d!importan
 .orders-view .orders-contract-report-toolbar>.orders-search{max-width:430px!important}
 @media(max-width:800px){.orders-view .orders-contract-report-toolbar>.orders-search{max-width:none!important}}
 .orders-view .orders-contract-report-toolbar>.orders-search{box-sizing:border-box!important}
+.orders-item-search-panel header{flex-wrap:wrap}
+.orders-search-actions{display:flex;align-items:center;gap:8px}
+.orders-item-search-panel .orders-search-actions button:first-child{display:inline-flex;align-items:center;gap:7px;background:#16365d;color:white;border-color:#16365d}
+.orders-search-print{position:fixed;left:-10000px;top:0;width:1056px;height:816px;border:0;pointer-events:none}
