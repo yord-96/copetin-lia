@@ -153,8 +153,9 @@ const controlsStock = (item) =>
   && String(item?.adoptionSource ?? '').trim() !== 'service_order_quick_item'
   && !(Number(item?.totalStock ?? 0) <= 0 && Number(item?.availableStock ?? 0) <= 0 && !(item?.itemLoanAllocations?.length > 0));
 
-export const getOutstandingInventoryLineQuantity = (record, line, index = 0) => {
-  const reserved = normalizeLineQuantity(line);
+const outstandingQuantity = (record, line, index, operational) => {
+  const reserved = operational ? Math.max(0, Math.trunc(Number(line.quantity) || 0)) : normalizeLineQuantity(line);
+  if (!record.partialReturnReport?.items?.length) return reserved;
   const lineKey = String(line?.lineKey ?? line?.returnLineKey
     ?? `${line?.comboLineKey || 'item'}-${line?.itemId || 'sin-item'}-${line?.comboRuleIndex ?? index}-${index}`);
   const uniqueItem = (record?.items ?? []).filter((entry) => entry.itemId === line.itemId).length === 1;
@@ -163,7 +164,7 @@ export const getOutstandingInventoryLineQuantity = (record, line, index = 0) => 
     ? String(entry.lineKey) === lineKey
     : uniqueItem && String(entry.itemId) === String(line.itemId)).reduce((sum, entry) => {
     // These fields already distinguish our inventory from supplier units.
-    if (entry.returnedToAvailableQty != null) {
+    if (!operational && entry.returnedToAvailableQty != null) {
       return sum + Math.max(0, Number(entry.returnedToAvailableQty) || 0)
         + Math.max(0, Number(entry.movedToCleaningQty) || 0)
         + Math.max(0, Number(entry.stockLossQty
@@ -178,20 +179,37 @@ export const getOutstandingInventoryLineQuantity = (record, line, index = 0) => 
   return Math.max(0, reserved - Math.trunc(processed));
 };
 
-const recordItemLines = (record) =>
-  (Array.isArray(record?.items) ? record.items : [])
+export const getOutstandingInventoryLineQuantity = (record, line, index = 0) =>
+  outstandingQuantity(record, line, index, false);
+export const getOutstandingContractLineQuantity = (record, line, index = 0) =>
+  outstandingQuantity(record, line, index, true);
+
+const recordItemLines = (record, displaySummaries) => {
+  const grouped = new Map();
+  const lines = (Array.isArray(record?.items) ? record.items : [])
     .map((line, index) => {
+      const itemId = String(line?.itemId ?? '').trim();
+      if (displaySummaries?.get(itemId)?.stockControlled === false) {
+        const quantity = line.outstandingContractQty ?? getOutstandingContractLineQuantity(record, line, index);
+        grouped.set(itemId, (grouped.get(itemId) || 0) + quantity);
+        return null;
+      }
       const stockControlledLine = line?.controlsStock !== false
         && String(line?.verificationStatus ?? '').trim() !== 'pending_verification';
       if (!stockControlledLine) return null;
       return {
-        itemId: String(line?.itemId ?? '').trim(),
+        itemId,
         quantity: getOutstandingInventoryLineQuantity(record, line, index),
         itemName: String(line?.itemName ?? line?.name ?? '').trim(),
       };
     })
     .filter(Boolean)
     .filter((line) => line.itemId && line.quantity > 0);
+  for (const [itemId, quantity] of grouped) {
+    if (quantity > 0) lines.push({itemId, quantity});
+  }
+  return lines;
+};
 
 const isActiveRental = (rental) => rental && !rental.deletedAt && rental.status !== 'returned' && rental.status !== 'cancelled';
 
@@ -232,6 +250,7 @@ const pushLineImpact = (summary, record, line, bucket) => {
 };
 
 export function getProjectedInventoryAvailability({
+  includeUncontrolled = false,
   items = [],
   rentals = [],
   contracts = [],
@@ -270,6 +289,15 @@ export function getProjectedInventoryAvailability({
   });
 
   const hardRecords = [];
+  // Solo la consulta de Disponibilidad incluye cantidades comerciales sin reserva física.
+  const linkedIds = new Set();
+  const displayLines = record => recordItemLines(record, includeUncontrolled ? summaries : undefined);
+  const commercialLines = record => {
+    const lines = displayLines(record);
+    return includeUncontrolled && linkedIds.has(record.id)
+      ? lines.filter(line => summaries.get(line.itemId)?.stockControlled !== false)
+      : lines;
+  };
   const releaseExcludedLines = (lines) => {
     lines.forEach((line) => {
       const summary = summaries.get(line.itemId);
@@ -279,7 +307,8 @@ export function getProjectedInventoryAvailability({
 
   rentals.filter(isActiveRental).forEach((rental) => {
     const contract = byRentalId.get(rental.id) ?? byOrderCode.get(rental.orderCode);
-    const lines = recordItemLines(rental);
+    const lines = displayLines(rental);
+    if (includeUncontrolled && rental.contractId) linkedIds.add(rental.contractId);
     if (isExcluded(rental, exclude)) {
       releaseExcludedLines(lines);
       return;
@@ -332,7 +361,7 @@ export function getProjectedInventoryAvailability({
       createdAt: contract.createdAt ?? contract.contractDate ?? null,
       type: 'contrato',
       period: periodFromCommercialRecord(contract),
-      lines: recordItemLines(contract),
+      lines: commercialLines(contract),
       affectsCurrentStock: false,
     };
     if (status === 'aprobado') {
@@ -400,7 +429,7 @@ export function getProjectedInventoryAvailability({
       createdAt: quote.createdAt ?? null,
       type: 'cotizacion',
       period: periodFromCommercialRecord(quote),
-      lines: recordItemLines(quote),
+      lines: displayLines(quote),
     });
   });
 
@@ -419,7 +448,7 @@ export function getProjectedInventoryAvailability({
       createdAt: contract.createdAt ?? contract.contractDate ?? null,
       type: 'contrato',
       period: periodFromCommercialRecord(contract),
-      lines: recordItemLines(contract),
+      lines: commercialLines(contract),
     });
   });
 

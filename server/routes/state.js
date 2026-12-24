@@ -15,7 +15,7 @@ import { getGuaranteeRefundCommercialPendingBs, guaranteeRefundDebtMessage } fro
 import { reconcileGuaranteeRefundLedger } from '../../src/utils/guaranteeRefundLedger.js';
 import { cancellationRecords, cancellationPreview, applyCancellationSettlement, editCancellationDate } from '../services/contractCancellation.js';
 import { applyInventoryStockMovement, applyClientUpdate } from '../../src/services/webBridge.js';
-import { getOutstandingInventoryLineQuantity } from '../../src/utils/availability.js';
+import { getOutstandingInventoryLineQuantity, getOutstandingContractLineQuantity } from '../../src/utils/availability.js';
 import { manageAttendance, canManageAttendance } from '../../src/utils/attendanceManagement.js';
 import { isOwnerTabletUser, buildOwnerAttendanceDay } from '../../src/utils/ownerTablet.js';
 import { canManageAccounting, canAccessTab } from '../../src/utils/permissions.js';
@@ -8323,6 +8323,7 @@ const summarizeAvailabilityRecord = (record = {}) => ({
   city: record.city ?? '',
   items: (Array.isArray(record.items) ? record.items : []).map((line, index) => ({
     ...summarizeAvailabilityLine(line),
+    ...(record.partialReturnReport?.items?.length ? { outstandingContractQty: getOutstandingContractLineQuantity(record, line, index) } : {}),
     internalReservedQty: getOutstandingInventoryLineQuantity(record, line, index),
   })),
   _summaryOnly: true,

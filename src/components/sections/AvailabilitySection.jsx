@@ -237,7 +237,7 @@ function AvailabilitySection({
   );
 
   const availability = useMemo(
-    () => getProjectedInventoryAvailability({ items, rentals, contracts, quotes, period }),
+    () => getProjectedInventoryAvailability({ includeUncontrolled: true, items, rentals, contracts, quotes, period }),
     [items, rentals, contracts, quotes, period],
   );
 
@@ -368,14 +368,15 @@ function AvailabilitySection({
 
 
   const metrics = useMemo(() => {
-    const controlled = rows.filter((row) => row.stockControlled && !row.item.isCombo);
+    const products = rows.filter(row => !row.item.isCombo);
+    const controlled = products.filter(row => row.stockControlled);
     return {
       products: controlled.length,
-      reserved: controlled.reduce((sum, row) => sum + row.hardReservedQty, 0),
+      reserved: products.reduce((sum, row) => sum + row.hardReservedQty, 0),
       available: controlled.reduce((sum, row) => sum + row.projectedAvailable, 0),
       limited: controlled.filter((row) => row.statusMeta.key === 'limited').length,
       empty: controlled.filter((row) => row.statusMeta.key === 'empty').length,
-      tentative: controlled.reduce((sum, row) => sum + row.softReservedQty, 0),
+      tentative: products.reduce((sum, row) => sum + row.softReservedQty, 0),
     };
   }, [rows]);
 
@@ -388,7 +389,7 @@ function AvailabilitySection({
         : contractById.get(String(record.id));
     if (!source) return record;
     const linkedContract = source.contractId ? contractById.get(String(source.contractId)) : null;
-    return { ...source, ...linkedContract, quantity: record.quantity, type: record.type };
+    return { ...source, ...linkedContract, contractCode: linkedContract?.contractCode || source.contractCode || record.contractCode, quantity: record.quantity, type: record.type };
   }, [contractById, quoteById, rentalById]);
 
   const getItemCommitments = useCallback((row) => [
@@ -427,7 +428,7 @@ function AvailabilitySection({
     reportController.current = controller;
     const kind = type === 'commitments' ? 'commitments' : type === 'contracts' ? 'contracts' : 'products';
     if (kind === 'commitments' && selectedCommitmentRow) {
-      commitmentReportData.current = {itemName:selectedCommitmentRow.item.name,stock:selectedCommitmentRow.totalStock,reserved:selectedCommitmentRow.hardReservedQty,available:selectedCommitmentRow.projectedAvailable,records:getItemCommitments(selectedCommitmentRow).map(record=>({...record,location:getRecordLocation(record,clientById)}))};
+      commitmentReportData.current = {itemName:selectedCommitmentRow.item.name,stockControlled:selectedCommitmentRow.stockControlled,stock:selectedCommitmentRow.totalStock,reserved:selectedCommitmentRow.hardReservedQty,available:selectedCommitmentRow.projectedAvailable,records:getItemCommitments(selectedCommitmentRow).map(record=>({...record,location:getRecordLocation(record,clientById)}))};
       setSelectedCommitmentRow(null);
     }
     if (kind === 'commitments' && !commitmentReportData.current) return;
@@ -468,17 +469,17 @@ function AvailabilitySection({
         pickupDate: cell.key,
         pickupWindowEnd: '23:59',
       });
-      const dayAvailability = getProjectedInventoryAvailability({ items, rentals, contracts, quotes, period: dayPeriod });
+      const dayAvailability = getProjectedInventoryAvailability({ includeUncontrolled: true, items, rentals, contracts, quotes, period: dayPeriod });
       let committedProducts = 0;
       let committedUnits = 0;
       let limited = 0;
       let empty = 0;
       let tentative = 0;
       dayAvailability.forEach((summary) => {
-        if (!summary.stockControlled) return;
         if (summary.hardReservedQty > 0) committedProducts += 1;
         committedUnits += summary.hardReservedQty;
         tentative += summary.softReservedQty;
+        if (!summary.stockControlled) return;
         if (summary.projectedAvailable <= 0 && summary.hardReservedQty > 0) empty += 1;
         else if (summary.totalStock > 0 && summary.projectedAvailable / summary.totalStock <= 0.25) limited += 1;
       });
@@ -499,7 +500,7 @@ function AvailabilitySection({
 
   const selectedDayRows = useMemo(() => {
     if (mode !== 'calendar') return [];
-    const dayAvailability = getProjectedInventoryAvailability({ items, rentals, contracts, quotes, period: selectedDayPeriod });
+    const dayAvailability = getProjectedInventoryAvailability({ includeUncontrolled: true, items, rentals, contracts, quotes, period: selectedDayPeriod });
     return items
       .map((item) => ({ item, summary: dayAvailability.get(item.id) }))
       .filter(({ summary }) => summary?.hardReservedQty > 0 || summary?.softReservedQty > 0)
@@ -672,6 +673,7 @@ function AvailabilitySection({
                         <div>
                         <small>{row.item.category || 'SIN CATEGORÍA'} · {getInventoryAreaLabel(row.area)}</small>
                         <strong>{row.item.name}</strong>
+                        {!row.stockControlled && !row.item.isCombo && <small>Sin control de stock</small>}
                         {row.item.isCombo ? <small>Combo · Disponibilidad por componentes</small> : null}
                         <span>{row.item.sku || 'Sin SKU'}{row.item.itemColor ? ` · ${row.item.itemColor}` : ''}</span>
                         </div>
@@ -721,7 +723,7 @@ function AvailabilitySection({
 
                     <td data-label="Stock">
                       <div className="availability-result-stock">
-                        <strong>{row.totalStock}</strong>
+                        <strong>{row.stockControlled ? row.totalStock : '—'}</strong>
                       </div>
                     </td>
 
@@ -733,7 +735,7 @@ function AvailabilitySection({
 
                     <td data-label="Disponible">
                       <div className="availability-result-available">
-                        <strong>{row.projectedAvailable}</strong>
+                        <strong>{row.stockControlled ? row.projectedAvailable : '—'}</strong>
                       </div>
                     </td>
                     <td data-label="Precio unitario" className="availability-unit-price">
@@ -805,7 +807,7 @@ function AvailabilitySection({
                   <ProductImage item={item} alt={item.name} fallback={<span>{String(item.name || '?').slice(0, 2)}</span>} />
                   <div><strong>{item.name}</strong><small>{item.category || 'Sin categoría'}</small></div>
                   <div><b>{summary.hardReservedQty}</b><small>comprometido</small></div>
-                  <div><b>{summary.projectedAvailable}</b><small>disponible</small></div>
+                  {summary.stockControlled ? <div><b>{summary.projectedAvailable}</b><small>disponible</small></div> : <div><small>Sin control de stock</small></div>}
                 </article>
               ))}
             </div>
@@ -842,7 +844,7 @@ function AvailabilitySection({
                 <span>INVENTARIO COMPROMETIDO</span>
                 <h3 id="availability-contracts-title">{selectedCommitmentRow.item.name}</h3>
                 <p>
-                  Stock {selectedCommitmentRow.totalStock} · Alquilado {selectedCommitmentRow.hardReservedQty} · Disponible {selectedCommitmentRow.projectedAvailable}
+                  {selectedCommitmentRow.stockControlled ? <>Stock {selectedCommitmentRow.totalStock} · Alquilado {selectedCommitmentRow.hardReservedQty} · Disponible {selectedCommitmentRow.projectedAvailable}</> : <>Sin control de stock · Alquilado en el período: {selectedCommitmentRow.hardReservedQty}</>}
                 </p>
               </div>
               <div className="availability-commitment-actions"><button type="button" className="primary-button" onClick={() => generateReport('commitments')}><Printer size={16} /> Imprimir tabla</button><button type="button" aria-label="Cerrar" onClick={() => setSelectedCommitmentRow(null)}><X /></button></div>
@@ -851,7 +853,7 @@ function AvailabilitySection({
               {selectedCommitments.map((record, index) => {
                 const dates = commitmentDates(record);
                 const code = record.contractCode || record.orderCode || record.quoteCode || record.code || 'Sin código';
-                const typeLabel = record.type === 'cotizacion' ? 'Cotización tentativa' : record.type === 'orden' ? 'Orden confirmada' : 'Contrato';
+                const typeLabel = record.type === 'cotizacion' ? 'Cotización tentativa' : record.type === 'orden' ? 'Orden confirmada' : record.commitmentTone === 'tentative' ? 'Contrato tentativo' : 'Contrato';
                 return (
                   <article key={`${record.id}-${record.type}-${index}`}>
                     <div className="availability-contracts-modal-code">
