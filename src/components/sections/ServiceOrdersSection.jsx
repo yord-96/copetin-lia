@@ -2208,11 +2208,20 @@ function ServiceOrdersSection({
     };
   }, [documentPreview?.blobUrl, documentPreview?.html]);
 
+  const orderPreviewRequest = useRef(0);
+  useEffect(() => {
+    const url = documentPreview?.mimeType === 'application/pdf' ? documentPreview.blobUrl : null;
+    if (url) return () => URL.revokeObjectURL(url);
+  }, [documentPreview?.mimeType, documentPreview?.blobUrl]);
+
   const closeDocumentPreview = () => {
+    orderPreviewRequest.current += 1;
+    setContractActionStatus('');
     setDocumentPreview(null);
   };
 
   useEffect(() => () => {
+    orderPreviewRequest.current += 1;
     documentPreviewCacheRef.current.forEach((entry) => {
       if (entry?.blobUrl) URL.revokeObjectURL(entry.blobUrl);
     });
@@ -11187,6 +11196,7 @@ th:nth-child(1),td:nth-child(1){width:3%}th:nth-child(2),td:nth-child(2){width:8
   };
 
   const handlePrintOrderDocument = async (kind, orderRow, requestedPaperSize = 'oficio') => {
+    const request = ++orderPreviewRequest.current;
     const isContractPdf = kind === 'contract' || kind === 'book' || kind === 'thermal';
     const paperSize = kind === 'book' || requestedPaperSize === 'carta' ? 'carta' : 'oficio';
     const documentLabel = kind === 'thermal' ? 'ticket de recepción TM-T20II' : kind === 'book' ? 'reporte para libro' : kind === 'contract'
@@ -11227,69 +11237,25 @@ th:nth-child(1),td:nth-child(1){width:3%}th:nth-child(2),td:nth-child(2){width:8
     await new Promise((resolve) => window.requestAnimationFrame(() => window.setTimeout(resolve, 0)));
 
     try {
+      if (request !== orderPreviewRequest.current) return;
       let preview = null;
       let cacheKey = `${kind}:${String(baseDocumentCode ?? '').trim()}`;
 
-      if (isContractPdf) {
-        const contractIdentifier = orderRow.contractId
-          ?? orderRow.contractCode
-          ?? orderRow.orderCode
-          ?? orderRow.id;
-
-        cacheKey = [
-          kind,
-          String(contractIdentifier ?? ''),
-          paperSize,
-          String(orderRow.updatedAt ?? orderRow.createdAt ?? ''),
-        ].join(':');
-
-        preview = documentPreviewCacheRef.current.get(cacheKey) ?? null;
-        if (!preview) {
-          const renderedPdf = await fetchContractPdf({
-            identifier: contractIdentifier,
-            paperSize,
-            layout: kind,
-          });
-
-          preview = {
-            title: loadingTitle,
-            html: '',
-            blobUrl: renderedPdf.blobUrl,
-            viewerUrl: renderedPdf.viewerUrl,
-            mimeType: 'application/pdf',
-            cacheStatus: renderedPdf.cacheStatus,
-            durationMs: renderedPdf.durationMs,
-          };
-          documentPreviewCacheRef.current.set(cacheKey, preview);
+      // E y DV cambian sin modificar updatedAt del contrato. El servidor
+      // reutiliza el PDF solo cuando el contenido generado sigue igual.
+      if (isContractPdf || kind === 'inventory') {
+        const identifier = isContractPdf
+          ? orderRow.contractId ?? orderRow.contractCode ?? orderRow.orderCode ?? orderRow.id
+          : orderRow.rentalId ?? orderRow.orderCode ?? orderRow.contractCode ?? orderRow.id;
+        cacheKey = [kind, identifier, paperSize].join(':');
+        const renderedPdf = isContractPdf
+          ? await fetchContractPdf({ identifier, paperSize, layout: kind })
+          : await fetchInventoryOrderPdf({ identifier });
+        if (request !== orderPreviewRequest.current) {
+          URL.revokeObjectURL(renderedPdf.blobUrl);
+          return;
         }
-      } else if (kind === 'inventory') {
-        const rentalIdentifier = orderRow.rentalId
-          ?? orderRow.orderCode
-          ?? orderRow.contractCode
-          ?? orderRow.id
-          ?? '';
-
-        cacheKey = [
-          kind,
-          String(rentalIdentifier ?? ''),
-          String(orderRow.updatedAt ?? orderRow.createdAt ?? ''),
-        ].join(':');
-
-        preview = documentPreviewCacheRef.current.get(cacheKey) ?? null;
-        if (!preview) {
-          const renderedPdf = await fetchInventoryOrderPdf({
-            identifier: rentalIdentifier,
-          });
-          preview = {
-            title: loadingTitle,
-            html: '',
-            blobUrl: renderedPdf.blobUrl,
-            mimeType: 'application/pdf',
-            cacheStatus: renderedPdf.cacheStatus,
-            durationMs: renderedPdf.durationMs,
-          };
-          documentPreviewCacheRef.current.set(cacheKey, preview);
-        }
+        preview = { ...renderedPdf, title: loadingTitle, html: '', mimeType: 'application/pdf' };
       } else if (kind === 'route') {
         cacheKey = [
           kind,
@@ -11352,10 +11318,11 @@ th:nth-child(1),td:nth-child(1){width:3%}th:nth-child(2),td:nth-child(2){width:8
 
       setActionFeedback(`Documento ${kind === 'thermal' ? 'térmico TM-T20II' : kind === 'book' ? 'para libro' : kind === 'contract' ? 'de contrato' : kind === 'inventory' ? 'de inventario' : kind === 'route' ? 'de ruta' : 'interno de proveedor'} cargado para contrato ${getOrderContractLabel(orderRow)}.`);
     } catch (requestError) {
+      if (request !== orderPreviewRequest.current) return;
       setDocumentPreview(null);
       setFormError(requestError.message || 'No se pudo abrir el documento seleccionado.');
     } finally {
-      setContractActionStatus('');
+      if (request === orderPreviewRequest.current) setContractActionStatus('');
     }
   };
 
