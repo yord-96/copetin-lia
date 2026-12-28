@@ -7,13 +7,15 @@ export function contractDocumentMovement(line, rental = {}) {
   const matched = items.find(row => key(line) && key(row) === key(line))
     ?? (sameItems.length === 1 ? sameItems[0] : null);
   if (!matched) return { delivered: false, returned: false, returnedQty: 0, quantity: count(line.quantity) };
-  const belongs = row => key(row) ? key(row) === key(matched) : sameItems.length === 1 && row.itemId === matched.itemId;
+  const belongs = row => row.regularizedAt && row.sourceLineKey
+    ? row.sourceLineKey === key(matched) || (!key(matched) && sameItems.length === 1 && row.itemId === matched.itemId)
+    : key(row) ? key(row) === key(matched) : sameItems.length === 1 && row.itemId === matched.itemId;
   const reports = (rental.returnReport ?? []).filter(belongs);
   const partials = (rental.partialReturnReport?.items ?? []).filter(belongs);
   const stages = new Map();
   for (const row of reports.length ? reports : partials) {
     if (row.deletedAt) continue;
-    stages.set(count(row.previousProcessedQty), row);
+    stages.set(row.regularizedAt ? key(row) : count(row.previousProcessedQty), row);
   }
   const quantity = count(line.quantity);
   const returnedQty = Math.min(quantity, [...stages.values()].reduce((sum, row) => sum + count(row.returnedQty) + count(row.damagedQty), 0));

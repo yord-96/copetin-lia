@@ -2334,7 +2334,7 @@ const createAndApproveContractOnServer = async ({ contract, contractId, trace } 
   return payload;
 };
 
-const updateContractOnServer = async (contract = {}) => {
+const updateContractOnServer = async (contract = {}, onRentalUpdated) => {
   if (!shouldUseServerState()) {
     return callBridge('contracts', 'update', true, contract);
   }
@@ -2364,6 +2364,10 @@ const updateContractOnServer = async (contract = {}) => {
   if (result?.revision) {
     rememberServerRevision(result.revision);
     localServerCommitSerial += 1;
+  }
+  if (result.rental?.id) {
+    forgetFullRecordCache(fullRentalCache, result.rental);
+    onRentalUpdated?.(result.rental);
   }
   announceDataChange({
     domain: 'contracts',
@@ -4155,9 +4159,9 @@ export const api = {
       if (result?.rental) forgetFullRecordCache(fullRentalCache, result.rental);
       return result;
     },
-    update: async (payload) => {
+    update: async (payload, onRentalUpdated) => {
       forgetFullRecordCache(fullContractCache, payload);
-      const updated = await updateContractOnServer(payload);
+      const updated = await updateContractOnServer(payload, onRentalUpdated);
       forgetFullRecordCache(fullContractCache, updated);
       return updated;
     },

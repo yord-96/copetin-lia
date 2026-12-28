@@ -1,6 +1,7 @@
 import './order-items-studio.css';
 import OrderEventStep from './OrderEventStep';
 import OrderClientResults from './OrderClientResults';
+import './returnAdditions.css';
 import OrdersItemSearchPanel from './OrdersItemSearchPanel.jsx';
 import { composeOrdersItemsReportEntry, loadOrdersItemsReportEntries } from '../../utils/ordersItemsReportLoad.js';
 import { buildOrdersItemsReport } from '../../utils/ordersItemsReport.js';
@@ -971,7 +972,11 @@ const getEffectiveRentalOperationalState = (rental) => {
   if (!isUnconfirmedHistorical) {
     return {
       rentalStatus: rental?.status ?? '',
-      inventoryStatus: rental?.operational?.inventoryStatus ?? 'pendiente',
+      inventoryStatus: !rental?.operational?.clientPendingPickup?.active && (
+        rental?.returnedAt || rental?.operational?.inventoryReturnedAt ||
+        (rental?.status === 'returned' && (rental?.returnReport?.length || rental?.operational?.revisionAlert?.active))
+      )
+        ? 'devuelto' : rental?.operational?.inventoryStatus ?? 'pendiente',
       transportStatus: rental?.operational?.transportStatus ?? 'pendiente',
     };
   }
@@ -2523,8 +2528,9 @@ function ServiceOrdersSection({
         cancellationPenaltyBs: Number(rental.cancellationPenaltyBs ?? linkedContract?.cancellationPenaltyBs ?? 0),
         cancellationReason: rental.cancellationReason ?? linkedContract?.cancellationReason ?? '',
         deliveryIds: linkedDeliveries.map((entry) => String(entry.id)),
-        contractId: linkedContract?.id ?? null,
-        contractCode: linkedContract?.contractCode ?? null,
+        contractId: linkedContract?.id || rental.contractId || null,
+        contractCode: linkedContract?.contractCode || rental.contractCode || null,
+        revisionAlert: operational.revisionAlert?.active,
         contractStatus,
         contractClassName: linkedContract ? `contract-${contractMeta?.className ?? 'pending'}` : 'contract-missing',
         contractLabel: linkedContract
@@ -2655,7 +2661,13 @@ function ServiceOrdersSection({
   const orderByContractId = useMemo(() => {
     const map = new Map();
     orderRowsWithMeta.forEach((order) => {
-      if (order.contractId) map.set(String(order.contractId), order);
+      if (order.rentalStatus === 'cancelled') return;
+      if (order.rentalId) map.set('rental:' + order.rentalId, order);
+      if (!order.contractId) return;
+      const current = map.get(String(order.contractId));
+      if (!current || order.revisionAlert || (!current.revisionAlert && order.inventoryStatus === 'devuelto')) {
+        map.set(String(order.contractId), order);
+      }
     });
     return map;
   }, [orderRowsWithMeta]);
@@ -2807,7 +2819,8 @@ function ServiceOrdersSection({
           && revision.changes.some((change) => normalizeText(change).includes('contrato eliminado'))
         ))
         : null;
-      const linkedOrder = orderByContractId.get(String(contract.id)) ?? null;
+      const linkedOrder = (contract.rentalId && orderByContractId.get('rental:' + contract.rentalId))
+        || orderByContractId.get(String(contract.id)) || null;
       // El color operativo del contrato debe reflejar exclusivamente el estado
       // vigente en Movimientos. El estado general del alquiler puede quedar
       // historicamente desincronizado y no confirma por si solo una devolucion.
@@ -3132,6 +3145,7 @@ function ServiceOrdersSection({
         totalReceivableBs: receivableBreakdown.totalPendingBs,
         isSent,
         isReturned,
+        movementAlert: Boolean(linkedOrder?.revisionAlert),
         hasClientPending,
         clientPendingUnits,
         clientPendingPickup,
@@ -12628,9 +12642,10 @@ th:nth-child(1),td:nth-child(1){width:3%}th:nth-child(2),td:nth-child(2){width:8
                             </button>
                             <button
                               type="button"
-                              className="transport-row-menu-button"
+                              className={`transport-row-menu-button${row.movementAlert && !readOnly && canAccessInventory ? ' has-movement-alert' : ''}`}
+                              title={row.movementAlert ? 'Movimiento con cambios por revisar' : 'Más acciones'}
                               onClick={(event) => toggleActionsMenu('contract', row.id, event)}
-                              aria-label={`Mas acciones para ${row.contractCode}`}
+                              aria-label={`Más acciones para ${row.contractCode}${row.movementAlert ? ', revisar Movimiento' : ''}`}
                             >
                               {'\u22ee'}
                             </button>
@@ -12819,9 +12834,9 @@ th:nth-child(1),td:nth-child(1){width:3%}th:nth-child(2),td:nth-child(2){width:8
                       </button>
                       <button
                         type="button"
-                        className="transport-row-menu-button"
+                        className={`transport-row-menu-button${row.movementAlert && !readOnly && canAccessInventory ? ' has-movement-alert' : ''}`}
                         onClick={(event) => toggleActionsMenu('contract', row.id, event)}
-                        aria-label={`Mas acciones para ${row.contractCode}`}
+                        aria-label={`Más acciones para ${row.contractCode}${row.movementAlert ? ', revisar Movimiento' : ''}`}
                       >
                         {'\u22ee'}<span className="orders-mobile-action-label">{'M\u00e1s'}</span>
                       </button>
@@ -13052,7 +13067,7 @@ th:nth-child(1),td:nth-child(1){width:3%}th:nth-child(2),td:nth-child(2){width:8
                     {canAccessInventory && onReceiveReturnedOrder && onUpdateOrderOperational ? (
                       <button type="button" className="movement-action" onClick={() => openMovement(activeContractMenuRow)}
                         disabled={activeContractMenuRow.status !== 'aprobado'}>
-                        Movimiento
+                        Movimiento {activeContractMenuRow.movementAlert && <span className="movement-alert-label">Revisar</span>}
                       </button>
                     ) : null}
                     {activeContractMenuRow.quoteId ? (

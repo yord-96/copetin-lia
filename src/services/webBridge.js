@@ -18,6 +18,7 @@ import { syncEconomicLedgerCashDate } from '../utils/economicLedgerCashDates.js'
 import { createPersonnelOperations } from '../utils/personnelOperations.js';
 import { buildAvailabilityPeriod, getProjectedInventoryAvailability, validateProjectedInventoryRequest } from '../utils/availability.js';
 import { cashMovementMatchesContractReferences } from '../utils/contractCashLinks.js';
+import { addedAfterReturn, regularizeReturn } from '../utils/returnAdditions.js';
 import { reconcileContractDocumentPayments } from '../utils/contractDocumentPayments.js';
 import { normalizeInventoryArea, resolveInventoryArea } from '../utils/inventoryArea.js';
 import { resolveEconomicReceiptDisplayTimestamp } from '../utils/economicReceiptTimestamp.js';
@@ -11776,6 +11777,9 @@ const syncApprovedContractOperation = (state, contract, payload, now, beforeCont
     });
   });
 
+  const additions = isHistoricalReturnedOperation && operationalItemsChanged
+    ? addedAfterReturn(rental, nextLines, {changedAt:now, changedByName:userName, changedById:payload?.updatedById ?? payload?.userId})
+    : null;
   rental.items = nextLines;
   rental.services = normalizeContractServices(contract.services);
   rental.contractCode = contract.contractCode;
@@ -11968,11 +11972,13 @@ const syncApprovedContractOperation = (state, contract, payload, now, beforeCont
   }
   const dueAt = new Date(`${rental.dueDate}T${rental.dueTime || '23:59'}:00`);
   rental.dueAt = Number.isNaN(dueAt.getTime()) ? null : dueAt.toISOString();
-  if (wasAlreadyOutOfWarehouse && operationalItemsChanged) {
+  if ((wasAlreadyOutOfWarehouse || isHistoricalReturnedOperation) && operationalItemsChanged) {
     rental.operational = {
       ...(rental.operational ?? {}),
+      ...(isHistoricalReturnedOperation ? {inventoryStatus:'devuelto'} : {}),
       revisionAlert: {
-        active: true,
+        active: additions === null || additions.length > 0,
+        ...(additions ? {additions} : {}),
         reason: 'contract_changed_after_dispatch',
         message: 'Contrato editado despues de la salida. Revisar material agregado, salida y retorno.',
         changedAt: now,
@@ -17882,6 +17888,11 @@ const createWebBridge = () => ({
         }
         if (rental.status === 'cancelled') {
           throw new Error('La orden esta anulada y no puede registrarse como devolucion.');
+        }
+        if (payload.regularizeRevision) {
+          const result = regularizeReturn(state, rental, payload, makeId);
+          returnedRental = deepClone({...rental, __inventoryItems:result.items, __inventoryLossMovements:result.movements});
+          return state;
         }
         if (rental.status === 'returned' && !isPartialReturn) {
           revertReturnEffects(state, rental);

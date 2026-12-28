@@ -1,0 +1,13 @@
+﻿ :is(.orders-row-actions,.orders-mobile-contract-card) .transport-row-menu-button.has-movement-alert {position:relative;overflow:visible!important}
+ :is(.orders-row-actions,.orders-mobile-contract-card) .has-movement-alert::after,.movement-alert-label::before {
+  content:""; display:inline-block; width:11px; height:11px; background:#e11d32; border:2px solid #fff;
+  box-shadow:0 1px 5px #0005; border-radius:50%; box-sizing:border-box;
+}
+ :is(.orders-row-actions,.orders-mobile-contract-card) .has-movement-alert::after {position:absolute;right:0;top:0;pointer-events:none}
+.movement-alert-label {font-size:12px;display:inline-flex;align-items:center;gap:4px;margin-left:5px}
+.movement-additions {border:1px solid #dc354566;border-left:4px solid #dc3545;border-radius:10px;padding:12px;display:grid;gap:9px;background:#dc35450a}
+.movement-additions ul {list-style:none;padding:0;margin:0;display:grid;gap:8px}
+.movement-additions li {display:grid;gap:3px;overflow-wrap:anywhere}
+.movement-additions small {font-size:13px}
+.movement-additions details {font-size:13px;max-height:180px;overflow:auto}
+.movement-additions summary {cursor:pointer;font-weight:600;margin-bottom:6px}

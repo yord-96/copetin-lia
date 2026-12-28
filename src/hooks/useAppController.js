@@ -2245,6 +2245,10 @@ export const useAppController = () => {
         updatedById: trace.userId,
         updatedByName: trace.userName,
         updatedByRole: trace.userRole,
+      }, rental => {
+        setRentals(current => current.some(row => row.id === rental.id)
+          ? current.map(row => row.id === rental.id ? rental : row)
+          : [...current, rental]);
       });
       await syncQuickItems(payload, updated);
       setContracts((current) => current.map((entry) => (entry.id === updated.id ? updated : entry)));

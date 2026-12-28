@@ -15,6 +15,7 @@ import { getGuaranteeRefundCommercialPendingBs, guaranteeRefundDebtMessage } fro
 import { reconcileGuaranteeRefundLedger } from '../../src/utils/guaranteeRefundLedger.js';
 import { cancellationRecords, cancellationPreview, applyCancellationSettlement, editCancellationDate } from '../services/contractCancellation.js';
 import { applyInventoryStockMovement, applyClientUpdate } from '../../src/services/webBridge.js';
+import { regularizeReturn } from '../../src/utils/returnAdditions.js';
 import { getOutstandingInventoryLineQuantity, getOutstandingContractLineQuantity } from '../../src/utils/availability.js';
 import { manageAttendance, canManageAttendance } from '../../src/utils/attendanceManagement.js';
 import { isOwnerTabletUser, buildOwnerAttendanceDay } from '../../src/utils/ownerTablet.js';
@@ -2918,6 +2919,10 @@ router.post('/__copetin_db/rentals/register-return', async (req, res, next) => {
       const rental = state.rentals.find((entry) => String(entry?.id ?? '') === rentalId && !entry?.deletedAt);
       if (!rental) { const error = new Error('No se encontro el alquiler seleccionado.'); error.statusCode = 404; throw error; }
       if (rental.status === 'cancelled') { const error = new Error('La orden esta anulada y no puede registrarse como devolucion.'); error.statusCode = 409; throw error; }
+      if (payload.regularizeRevision) {
+        responseData = regularizeReturn(state, rental, payload, directId);
+        return state;
+      }
       if (rental.status === 'returned' || rental.returnedAt) {
         const error = new Error('La devolucion de esta orden ya fue registrada. No se volvera a aplicar stock ni faltantes.');
         error.statusCode = 409;
@@ -7887,6 +7892,8 @@ const summarizeOrdersContract = (contract = {}, cashMovements = []) => {
 };
 
 const summarizeOrdersRental = (rental = {}) => ({
+  returnedAt: rental.returnedAt ?? null,
+  historicalReconstruction: Boolean(rental.historicalReconstruction),
   id: rental.id ?? '',
   rentalId: rental.rentalId ?? rental.id ?? '',
   contractId: rental.contractId ?? '',
@@ -7927,6 +7934,11 @@ const summarizeOrdersRental = (rental = {}) => ({
   operational: rental.operational
     ? {
         inventoryStatus: rental.operational.inventoryStatus ?? 'pendiente',
+        revisionAlert: rental.operational.revisionAlert?.active ? { active: true, changedAt: rental.operational.revisionAlert.changedAt } : null,
+        inventoryReturnedAt: rental.operational.inventoryReturnedAt ?? null,
+        inventoryReturnedByName: rental.operational.inventoryReturnedByName ?? null,
+        inventoryConfirmedByName: rental.operational.inventoryConfirmedByName ?? null,
+        inventoryDispatchedByName: rental.operational.inventoryDispatchedByName ?? null,
         transportStatus: rental.operational.transportStatus ?? 'pendiente',
         inventoryNote: rental.operational.inventoryNote ?? '',
         transportNote: rental.operational.transportNote ?? '',

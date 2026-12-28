@@ -1,3 +1,4 @@
+import ReturnAdditions, {PreviousReturn} from './ReturnAdditions.jsx';
 import { useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
 import { getProductImageSrc } from '../../utils/productImage';
 import { getInventoryAreaLabel, INVENTORY_AREAS, resolveInventoryArea } from '../../utils/inventoryArea';
@@ -4656,8 +4657,8 @@ function InventoryDashboardSection({
     }
   };
 
-  const openReceivingModal = (row) => {
-    const pickupItems = row.rental.pickupChecklist?.items ?? [];
+  const openReceivingModal = (row, additions = null) => {
+    const pickupItems = additions ? [] : row.rental.pickupChecklist?.items ?? [];
     const partialItems = Array.isArray(row.rental.partialReturnReport?.items) ? row.rental.partialReturnReport.items : [];
     const isPendingContinuation = Boolean(row?.clientPendingPickup?.active)
       || partialItems.some((entry) => Math.max(0, Math.trunc(Number(entry?.pendingClientQty ?? 0))) > 0);
@@ -4689,8 +4690,9 @@ function InventoryDashboardSection({
       },
       notes: '',
       isPendingContinuation,
+      regularizeRevision: additions ? row.revisionAlert.changedAt : null,
       previousPendingNote: String(row?.clientPendingPickup?.note ?? row?.returnReview?.note ?? '').trim(),
-      items: (row.rental.items ?? []).map((line, index) => {
+      items: (additions || row.rental.items || []).map((line, index) => {
         const returnLineKey = String(
           line.lineKey
           ?? `${line.comboLineKey || 'item'}-${line.itemId || 'sin-item'}-${line.comboRuleIndex ?? index}-${index}`,
@@ -4731,7 +4733,8 @@ function InventoryDashboardSection({
           : Math.max(0, expectedQty - Number(picked?.pickedQty ?? expectedQty));
         return {
           lineKey: line.lineKey ?? returnLineKey,
-          returnLineKey,
+          ...(additions ? { sourceLineIndex: line.sourceLineIndex } : {}),
+          returnLineKey: additions ? 'addition-' + line.sourceLineIndex : returnLineKey,
           itemId: line.itemId,
           itemName: line.itemName,
           comboId: line.comboId ?? null,
@@ -5102,7 +5105,7 @@ function InventoryDashboardSection({
     setReceivingModal(null);
     setReturnProcessingMessage(hasPendingClient ? 'Registrando retorno parcial...' : 'Cerrando recepción de inventario...');
 
-    setOperationalOverrides((current) => ({
+    if (!receivingModal.regularizeRevision) setOperationalOverrides((current) => ({
       ...current,
       [currentRentalId]: {
         ...(current[currentRentalId] ?? {}),
@@ -5117,6 +5120,7 @@ function InventoryDashboardSection({
       await yieldToBrowser();
       await onReceiveReturnedOrder?.({
         rentalId: currentRentalId,
+        regularizeRevision: receivingModal.regularizeRevision,
         partialReturn: hasPendingClient,
         returnReview: { status: returnStatus, note: generalNote },
         clientPendingPickup: hasPendingClient
@@ -5132,6 +5136,10 @@ function InventoryDashboardSection({
           missingUnitChargeBs: values.missingUnitChargeBs,
         })),
       });
+      if (receivingModal.regularizeRevision) {
+        showMessage('Añadidos regularizados. Se conservó la devolución anterior.');
+        return;
+      }
       showMessage(
         hasPendingClient
           ? `Retorno parcial registrado: ${receivingTotals.pendingClientUnits} unidad(es) siguen con el cliente.`
@@ -5499,7 +5507,7 @@ function InventoryDashboardSection({
                     <strong>{row.clientPendingPickup ? 'Retorno parcial' : row.inventoryStatusText} · {row.itemsText}</strong>
                     <div>{row.deliveryLabel} {row.deliveryDate && formatDateTime(row.deliveryDate).split(',')[0]} · {row.deliveryWindow}</div>
                     <div>Recojo {row.pickupDate && formatDateTime(row.pickupDate).split(',')[0]} · {row.pickupWindow}</div>
-                    {row.revisionAlert && <strong>Revisar cambios nuevos</strong>}
+                    {row.revisionAlert && <ReturnAdditions row={row} busy={savingMovement} onReview={openReceivingModal} formatDateTime={formatDateTime} />}
                     {['partial','pending_extra'].includes(row.dispatchReview?.status) && <strong>Salida parcial</strong>}
                     {renderProcess(row)}
                     <div style={{display:'flex', flexWrap:'wrap', gap:'0.5rem'}}>
@@ -8308,9 +8316,9 @@ function InventoryDashboardSection({
           <form className="orders-modal orders-preview-modal" onSubmit={submitReceiving} onClick={(event) => event.stopPropagation()}>
             <header className="orders-modal-head">
               <div>
-                <h3>{receivingModal.isPendingContinuation ? 'Recepcion pendiente' : 'Recepcion'} de contrato {receivingModal.rental.contractCode || receivingModal.rental.orderCode}</h3>
+                <h3>{receivingModal.regularizeRevision ? 'Regularizar añadidos' : receivingModal.isPendingContinuation ? 'Recepcion pendiente' : 'Recepcion'} de contrato {receivingModal.rental.contractCode || receivingModal.rental.orderCode}</h3>
                 {receivingModal.rental.contractCode && receivingModal.rental.orderCode ? <small>Orden {receivingModal.rental.orderCode}</small> : null}
-                <p>{receivingModal.isPendingContinuation
+                <p>{receivingModal.regularizeRevision ? 'Revisa solo las unidades añadidas. El registro anterior quedará intacto.' : receivingModal.isPendingContinuation
                   ? 'Solo se muestran las unidades que siguen pendientes con el cliente. Lo ya recibido no se vuelve a procesar.'
                   : 'Inventario constata si todo volvio o si queda material pendiente con el cliente.'}</p>
               </div>
@@ -8319,9 +8327,10 @@ function InventoryDashboardSection({
               </button>
             </header>
             <div className="orders-preview-body inventory-receiving-body">
+              {receivingModal.regularizeRevision && <div className="movement-additions"><PreviousReturn rental={receivingModal.rental}/></div>}
               <div className="inventory-ops-return-mode">
                 <div className="form-field">
-                  <span>Resultado del retorno</span>
+                  <span>{receivingModal.regularizeRevision ? 'Resultado de los añadidos' : 'Resultado del retorno'}</span>
                   <div style={{ minHeight: 44, border: '1px solid #d7dee8', borderRadius: 9, background: '#fff', padding: '8px 11px', display: 'grid', gap: 2 }}>
                     <strong style={{ color: receivingTotals.pendingClientUnits > 0 ? '#b45309' : receivingTotals.damagedUnits > 0 || receivingTotals.missingUnits > 0 ? '#b42318' : '#15803d' }}>
                       {receivingTotals.pendingClientUnits > 0
@@ -8396,6 +8405,7 @@ function InventoryDashboardSection({
                         type="number"
                         min="0"
                         max={line.expectedQty}
+                        disabled={Boolean(receivingModal.regularizeRevision)}
                         value={line.pendingClientQty ?? 0}
                         onChange={(event) => updateReceivingLine(line.returnLineKey, 'pendingClientQty', event.target.value)}
                         style={values.pendingClientQty > 0 ? { borderColor: '#f59e0b', background: '#fff7ed', color: '#92400e', fontWeight: 800 } : undefined}
@@ -8454,7 +8464,7 @@ function InventoryDashboardSection({
               <button type="submit" className="primary-button" disabled={isReceiving}>
                 {isReceiving
                   ? 'Registrando...'
-                  : receivingTotals.pendingClientUnits > 0
+                  : receivingModal.regularizeRevision ? 'Confirmar añadidos' : receivingTotals.pendingClientUnits > 0
                     ? 'Guardar pendiente'
                     : receivingModal.isPendingContinuation
                       ? 'Completar retorno'
