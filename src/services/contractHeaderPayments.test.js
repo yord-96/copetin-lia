@@ -23,3 +23,15 @@ test('solo confirma devoluciones de garantía válidas', () => {
   assert.doesNotMatch(title([{...refund,cashReceiptCode:''}]),/rc-ink-refund/);
   assert.doesNotMatch(title([refund],[{receiptCode:'RC2',receiptStatus:'anulado'}]),/rc-ink-refund/);
 });
+
+test('3977: cada abono conserva su flecha sin duplicar la garantía', () => {
+  const payments = [100,148.5,250].map((amountBs,i) => ({
+    ...deposit, id:String(i), amountBs, cashReceiptCode:'RC'+i,
+    createdAt:i ? '2026-12-29' : '2026-12-07',
+    paymentMethod:i === 1 ? 'qr' : 'efectivo', paymentAccount:i === 1 ? 'CIDRE' : '',
+  }));
+  const html = title([...payments,{type:'guarantee',amountBs:150,sourceDepositId:'2'}]);
+  assert.equal(html.match(/<svg/g).length,3);
+  assert.match(html,/07\/12\/26<br>Efectivo.*Bs 100.*29\/12\/26<br>QR CIDRE.*148,50.*29\/12\/26<br>Efectivo.*250/);
+  assert.doesNotMatch(html,/Último|Total \(|rc-ink-refund/);
+});

@@ -7472,6 +7472,19 @@ const getReferenceContractStyles = (paperSize = 'oficio') => {
   .rc-ink-pair b + b svg { width:47px; height:23px; }
   .rc-ink-pair span { position:absolute; left:calc(55% + 45px); bottom:calc(100% + 25px); font-size:10.5px; line-height:1.06; transform:rotate(-4deg); }
   .rc-ink-pair b + b span { left:calc(55% + 50px); bottom:100%; }
+  .rc-ink-series {
+    display:grid; grid-template-columns:repeat(3,minmax(0,1fr));
+    gap:5px 3px; text-align:center; align-items:end; min-width:0;
+  }
+  .rc-ink-series b { position:relative; font-size:12px; }
+  .rc-ink-series b + b::before { content:"+"; position:absolute; left:-5px; bottom:0; }
+  .rc-ink-series span { display:block; font-size:10px; overflow-wrap:anywhere; }
+  .rc-ink-series svg {
+    display:block; height:22px; width:32px; margin:1px auto;
+    fill:none; stroke:currentColor; stroke-width:1.6; stroke-linejoin:round; stroke-linecap:round;
+  }
+  .rc-ink-series.is-long b { font-size:10px; }
+  .rc-ink-series.is-long svg { height:16px; }
   .rc-title p {
     margin: .7mm 0 0;
     color: #a66a20;
@@ -8239,7 +8252,10 @@ const getReferenceContractStyles = (paperSize = 'oficio') => {
     }
     .rc-items { padding-bottom: 1.5mm; }
     .rc-sheet.is-dense:not(.is-multipage) .rc-page-bottom { padding-top: 1.5mm; }
-    ${normalizedPaperSize === 'oficio' ? '.rc-sheet.is-dense:not(.is-multipage) { zoom: .95; min-height: 0; }' : ''}
+    ${normalizedPaperSize === 'oficio' ? `
+      .rc-sheet.is-dense:not(.is-multipage) { zoom: .95; min-height: 0; }
+      .rc-sheet.is-dense:not(.is-multipage):has(.rc-ink-series b:nth-child(4)) { zoom: .92; }
+    ` : ''}
   }
 `;
 };
@@ -9173,6 +9189,21 @@ export const buildContractDocumentHtml = ({
   }
   const headerAnnotation = (rows, refund = false) => {
     if (!rows.length) return '';
+    if (!refund && rows.length >= 3) {
+      const amounts = rows.map(({ amount }) => amount.toLocaleString('es-BO', {
+        minimumFractionDigits: Number.isInteger(amount) ? 0 : 2, maximumFractionDigits: 2,
+      }));
+      const compact = rows.length > 3 || amounts.some(value => value.length > 6);
+      return `<div class="rc-ink rc-ink-series${compact ? ' is-long' : ''}">
+        ${rows.map(({ date, method }, index) => `<b>
+          <span>${escapeHtml(date)}<br>${escapeHtml(method)}</span>
+          <svg viewBox="0 0 36 26" aria-hidden="true">
+            <path d="M3 25 Q9 6 32 4 L23 1 Q27 5 25 10 L32 4"/>
+          </svg>
+          ${index ? '' : 'Bs '}${amounts[index]}
+        </b>`).join('')}
+      </div>`;
+    }
     if (!refund && rows.length === 2) {
       const money = new Intl.NumberFormat('es-BO', { maximumFractionDigits: 2 });
       const long = rows.map(row => money.format(row.amount)).join('').length > 8 || rows[1].method.length > 12;
