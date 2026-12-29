@@ -8001,6 +8001,7 @@ const getReferenceContractStyles = (paperSize = 'oficio') => {
   .rc-account-col:last-child { padding-right:0; }
   .rc-account h4,.rc-account th,.rc-account-materials .rc-material-box h4 { background:#f5ebda; text-transform:uppercase; color:#51250f; font:bold 10.5px Arial; padding:1mm 2mm; margin:0; }
   .rc-account h4 { border-radius:3px; }
+  .rc-account :is(h4,th,.rc-financial-item,.rc-account-total) { font-size:12px; }
   .rc-account .rc-financial-item { display:flex; align-items:center; justify-content:space-between; min-height:0; border:0; border-bottom:1px solid #d6c7b6; padding:.85mm 2mm; background:none; text-align:left; gap:1mm; }
   .rc-account .rc-financial-item span,.rc-account .rc-financial-item strong { color:inherit; font:inherit; text-transform:none; overflow-wrap:anywhere; }
   .rc-account .rc-financial-item strong { font-weight:bold; }
@@ -8008,9 +8009,9 @@ const getReferenceContractStyles = (paperSize = 'oficio') => {
   .rc-account .pending { background:#ffede4; color:#982913; }
   .rc-account-total { font-weight:bold; text-align:center; color:#45220f; padding:.5mm; }
   .rc-account-total strong { margin-left:4mm; }
-  .rc-account h3 { font-size:16px; margin:1mm 0; }
+  .rc-account h3 { font-size:17px; margin:1mm 0; }
   .rc-history-title:after { content:''; flex:1; border-top:1px solid #965907; }
-  .rc-account table { border-collapse:collapse; width:100%; table-layout:fixed; font-size:10.5px; }
+  .rc-account table { border-collapse:collapse; width:100%; table-layout:fixed; font-size:12px; }
   .rc-account th,.rc-account td { text-align:left; border:1px solid #c8b59f; padding:1mm 2mm; overflow-wrap:anywhere; }
   .rc-account tr { break-inside:avoid; }
   .rc-account th:last-child,.rc-account td:last-child { text-align:right; font-weight:bold; white-space:nowrap; }
@@ -8023,7 +8024,8 @@ const getReferenceContractStyles = (paperSize = 'oficio') => {
   .rc-account ~ .rc-page-bottom .rc-signature-line :is(strong,span) { font-size:10.5px; text-transform:none; }
   .is-dense .rc-account { font-size:10px; margin-top:1mm; }
   .is-dense .rc-account h2 { font-size:18px; }
-  .is-dense .rc-account :is(th,td,.rc-financial-item,h4) { font-size:9.2px; padding:.6mm 1.4mm; }
+  .is-dense .rc-account .rc-account-total { font-size:11.5px; }
+  .is-dense .rc-account :is(th,td,.rc-financial-item,h4) { font-size:10.5px; padding:.6mm 1.4mm; }
   .is-dense .rc-account-note { margin:1mm 0; }
   .rc-client-materials {
     margin-top: 0;
