@@ -7983,223 +7983,48 @@ const getReferenceContractStyles = (paperSize = 'oficio') => {
   .rc-observations p { margin: 0; text-transform: uppercase; white-space: pre-line; }
   .rc-change-lines { display: block; min-height: 12mm; padding-top: .2mm; }
   .rc-change-line { display: none; }
-  .rc-economic-control {
-    min-height: 32mm;
-    padding: 1.55mm 1.7mm 1.7mm;
-    border: .25mm solid #d8c29c;
-    border-radius: 1.5mm;
-    background: #fffdf9;
-    break-inside: avoid;
-    page-break-inside: avoid;
-  }
-  .rc-economic-head {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) auto;
-    gap: 3mm;
-    align-items: start;
-    margin-bottom: 1.45mm;
-  }
-  .rc-economic-head .rc-bottom-title {
-    margin-bottom: 0;
-    font-size: 9.4px;
-    line-height: 1.05;
-  }
-  .rc-economic-status {
-    display: grid;
-    align-items: center;
-    justify-items: center;
-    min-width: 43mm;
-    min-height: 8.2mm;
-    padding: .7mm 1.8mm;
-    border: .25mm solid #c9a46f;
-    border-radius: 2.2mm;
-    background: #f8ecd9;
-    color: #73430f;
-    text-align: center;
-    text-transform: uppercase;
-  }
-  .rc-economic-status b {
-    font: 900 8.7px Arial, Helvetica, sans-serif;
-    line-height: 1.05;
-  }
-  .rc-economic-status small {
-    margin-top: .55mm;
-    color: inherit;
-    font: 800 6.8px Arial, Helvetica, sans-serif;
-    line-height: 1.12;
-    white-space: nowrap;
-  }
-  .rc-economic-status.is-paid { border-color: #8ac6a1; background: #e8f6ed; color: #17643a; }
-  .rc-economic-status.is-pending { border-color: #e0a08d; background: #fff0eb; color: #a33120; }
-  .rc-economic-summary {
-    display: grid;
-    grid-template-columns: repeat(4, minmax(0, 1fr));
-    gap: 1mm;
-    margin-bottom: 1.35mm;
-  }
-  .rc-economic-summary span {
-    display: grid;
-    align-content: center;
-    min-height: 10.2mm;
-    padding: 1.05mm 1.15mm;
-    border: .2mm solid #e4d3bb;
-    background: #fffaf2;
-  }
-  .rc-economic-summary small {
-    color: #795a36;
-    font: 800 7.5px Arial, Helvetica, sans-serif;
-    line-height: 1.08;
-    text-transform: uppercase;
-  }
-  .rc-economic-summary strong {
-    margin-top: .55mm;
-    color: #171717;
-    font: 900 10.6px Arial, Helvetica, sans-serif;
-    line-height: 1;
-    white-space: nowrap;
-  }
-  .rc-economic-summary.is-main { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-  .rc-economic-summary.is-main span { min-height: 13mm; background: #f5f8fc; border-color: #ccd8e7; border-radius: 1.5mm; }
-  .rc-economic-summary.is-main strong { font-size: 13px; color: #173a70; }
-  .rc-economic-summary.is-main .is-pending { background: #fff0e8; border-color: #e9b59b; }
-  .rc-economic-summary.is-main .is-pending strong { color: #b34219; }
-  .rc-economic-summary.is-main .is-paid { background: #edf8f0; border-color: #a8d5b5; }
-  .rc-economic-subtitle {
-    margin: .75mm 0 0;
-    color: #6b6258;
-    font: 7.1px Arial, Helvetica, sans-serif;
-    line-height: 1.25;
-  }
-  .rc-economic-section-label {
-    margin: 1.25mm 0 .75mm;
-    color: #6f4a20;
-    font: 900 6.9px Arial, Helvetica, sans-serif;
-    letter-spacing: .18px;
-    text-transform: uppercase;
-  }
-  .rc-economic-summary.is-guarantee {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-  }
-  .rc-economic-summary.is-guarantee span {
-    min-height: 10.8mm;
-    background: #fff9ef;
-    border-color: #e6cfaa;
-    border-radius: 1.1mm;
-  }
-  .rc-economic-summary.is-guarantee .is-pending {
-    background: #fff2ea;
-    border-color: #e6ad8f;
-  }
-  .rc-economic-summary.is-guarantee .is-pending strong { color: #a83f1c; }
-  .rc-economic-summary.is-guarantee .is-paid {
-    background: #eef8f1;
-    border-color: #add3b7;
-  }
-  .rc-economic-summary.is-guarantee .is-paid strong { color: #17643a; }
-  .rc-economic-summary.is-secondary {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-  .rc-economic-summary.is-secondary span {
-    min-height: 9mm;
-    border-radius: 1mm;
-  }
-  .rc-economic-summary.is-secondary .is-pending {
-    background: #fff0eb;
-    border-color: #e0a08d;
-  }
-  .rc-economic-summary.is-secondary .is-pending strong { color: #a33120; }
-  .rc-economic-explanation {
-    margin: 1.2mm 0 1.8mm;
-    padding: 1mm 1.2mm;
-    border-left: .7mm solid #d7b27d;
-    background: #fffaf2;
-    color: #665b4e;
-    font: 7.6px Arial, Helvetica, sans-serif;
-    line-height: 1.35;
-  }
-  .rc-economic-history-head {
-    display: flex;
-    align-items: baseline;
-    justify-content: space-between;
-    gap: 3mm;
-    margin: 1.1mm 0 .8mm;
-    color: #633c12;
-    font: 900 7.1px Arial, Helvetica, sans-serif;
-    text-transform: uppercase;
-  }
-  .rc-economic-history-head small {
-    color: #7d7165;
-    font-size: 6.4px;
-    font-weight: 700;
-    text-transform: none;
-  }
-  .rc-economic-lines {
-    display: grid;
-    border: .2mm solid #e4d3bb;
-    border-radius: .8mm;
-    overflow: hidden;
-    background: #fff;
-  }
-  .rc-economic-line {
-    display: grid;
-    grid-template-columns: 22mm 19mm 15mm minmax(0, 1fr) 18mm;
-    gap: 1.1mm;
-    align-items: center;
-    min-height: 7.4mm;
-    padding: .85mm 1mm;
-    border-bottom: .2mm solid #eee1cf;
-  }
-  .rc-economic-line:last-child { border-bottom: 0; }
-  .rc-economic-line time {
-    color: #5f4a2f;
-    font: 800 7.4px Arial, Helvetica, sans-serif;
-    line-height: 1.15;
-    text-transform: uppercase;
-  }
-  .rc-economic-line b {
-    color: #633c12;
-    font: 900 7.8px Arial, Helvetica, sans-serif;
-    line-height: 1.1;
-    text-transform: uppercase;
-  }
-  .rc-economic-line strong {
-    color: #111;
-    font: 900 9.2px Arial, Helvetica, sans-serif;
-    line-height: 1;
-    white-space: nowrap;
-  }
-  .rc-economic-line em {
-    min-width: 0;
-    color: #343434;
-    font: 700 7.7px Arial, Helvetica, sans-serif;
-    font-style: normal;
-    line-height: 1.15;
-    text-transform: uppercase;
-    overflow-wrap: anywhere;
-  }
-  .rc-economic-line small {
-    color: #73552f;
-    font: 800 7.2px Arial, Helvetica, sans-serif;
-    line-height: 1.1;
-    text-align: right;
-    text-transform: uppercase;
-  }
-  .rc-economic-empty {
-    min-height: 13mm;
-    display: grid;
-    place-items: center;
-    border: .2mm dashed #ddc9ab;
-    color: #725e46;
-    font: 800 7px Arial, Helvetica, sans-serif;
-    text-transform: uppercase;
-  }
-  .rc-economic-more {
-    margin: .8mm 0 0;
-    color: #725e46;
-    font: 800 6.4px Arial, Helvetica, sans-serif;
-    text-align: right;
-    text-transform: uppercase;
-  }
+
+  .rc-account { color:#191714; font:11px/1.18 Arial,sans-serif; margin-top:2mm; font-variant-numeric:tabular-nums; }
+  .rc-account-head, .rc-economic-status, .rc-history-title { display:flex; align-items:center; gap:3mm; }
+  .rc-account-head { justify-content:space-between; border-bottom:1px solid #965907; padding-bottom:1.4mm; }
+  .rc-account h2,.rc-account h3 { color:#51250f; font:bold 22px Georgia,serif; }
+  .rc-economic-status { color:#085c18; font-size:15px; font-weight:bold; }
+  .rc-economic-status.is-pending { color:#a33517; }
+  .rc-economic-status.is-credit { color:#164876; }
+  .rc-economic-status span { border-left:1px solid #965907; padding-left:3mm; }
+  .rc-economic-status b { display:block; color:white; background:#075918; border-radius:3px; padding:1mm 2.6mm; font-size:13px; }
+  .rc-economic-status.is-pending b { background:#a33517; }
+  .rc-economic-status.is-credit b { background:#164876; }
+  .rc-account .rc-financial-block { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); border:0; background:none; margin:1.6mm 0 .7mm; overflow:visible; }
+  .rc-account-col { padding:0 2.5mm; border-left:1px solid #a66a20; }
+  .rc-account-col:first-child { padding-left:0; border:0; }
+  .rc-account-col:last-child { padding-right:0; }
+  .rc-account h4,.rc-account th,.rc-account-materials .rc-material-box h4 { background:#f5ebda; text-transform:uppercase; color:#51250f; font:bold 10.5px Arial; padding:1mm 2mm; margin:0; }
+  .rc-account h4 { border-radius:3px; }
+  .rc-account .rc-financial-item { display:flex; align-items:center; justify-content:space-between; min-height:0; border:0; border-bottom:1px solid #d6c7b6; padding:.85mm 2mm; background:none; text-align:left; gap:1mm; }
+  .rc-account .rc-financial-item span,.rc-account .rc-financial-item strong { color:inherit; font:inherit; text-transform:none; overflow-wrap:anywhere; }
+  .rc-account .rc-financial-item strong { font-weight:bold; }
+  .rc-account .paid { background:#e3f6e5; color:#095918; }
+  .rc-account .pending { background:#ffede4; color:#982913; }
+  .rc-account-total { font-weight:bold; text-align:center; color:#45220f; padding:.5mm; }
+  .rc-account-total strong { margin-left:4mm; }
+  .rc-account h3 { font-size:16px; margin:1mm 0; }
+  .rc-history-title:after { content:''; flex:1; border-top:1px solid #965907; }
+  .rc-account table { border-collapse:collapse; width:100%; table-layout:fixed; font-size:10.5px; }
+  .rc-account th,.rc-account td { text-align:left; border:1px solid #c8b59f; padding:1mm 2mm; overflow-wrap:anywhere; }
+  .rc-account tr { break-inside:avoid; }
+  .rc-account th:last-child,.rc-account td:last-child { text-align:right; font-weight:bold; white-space:nowrap; }
+  .rc-account-note,.rc-account-materials .rc-material-box { border:1px solid #bb863e; border-radius:3px; overflow:hidden; }
+  .rc-account-note { background:#fdf8ef; margin:2mm 0; padding:1mm 2mm; white-space:pre-line; overflow-wrap:anywhere; }
+  .rc-account-note b { margin-right:3mm; color:#51250f; }
+  .rc-account-materials .rc-material-box { min-height:13mm; }
+  .rc-account-materials .rc-material-lines { min-height:8mm; }
+  .rc-account ~ .rc-page-bottom .rc-signature-line { width:88%; margin:auto; text-transform:none; }
+  .rc-account ~ .rc-page-bottom .rc-signature-line :is(strong,span) { font-size:10.5px; text-transform:none; }
+  .is-dense .rc-account { font-size:10px; margin-top:1mm; }
+  .is-dense .rc-account h2 { font-size:18px; }
+  .is-dense .rc-account :is(th,td,.rc-financial-item,h4) { font-size:9.2px; padding:.6mm 1.4mm; }
+  .is-dense .rc-account-note { margin:1mm 0; }
   .rc-client-materials {
     margin-top: 0;
     break-inside: avoid;
@@ -8295,23 +8120,11 @@ const getReferenceContractStyles = (paperSize = 'oficio') => {
   .rc-sheet.is-dense .rc-observations { min-height: 12mm; }
   .rc-sheet.is-dense .rc-observations strong { margin-bottom: .6mm; }
   .rc-sheet.is-dense .rc-closeout .rc-financial-item { min-height: 6.8mm; padding-top: .6mm; padding-bottom: .6mm; }
-  .rc-sheet.is-dense .rc-economic-summary.is-main span { min-height: 9mm; }
-  .rc-sheet.is-dense .rc-economic-summary.is-guarantee span { min-height: 9mm; }
   .rc-sheet.is-dense .rc-material-box { min-height: 15mm; }
   .rc-sheet.is-dense .rc-material-lines { min-height: 9mm; }
   .rc-sheet.is-dense .rc-table td { padding-top: .4mm; padding-bottom: .4mm; }
   .rc-sheet.is-dense .rc-manual-row td { height: 5mm; }
   .rc-sheet.is-dense .rc-manual-write-line { height: 2mm; }
-  .rc-sheet.is-dense .rc-economic-head { margin-bottom: .8mm; }
-  .rc-sheet.is-dense .rc-economic-status { min-height: 6mm; }
-  .rc-sheet.is-dense .rc-economic-explanation { margin: .6mm 0 .8mm; padding: .5mm 1mm; }
-  .rc-sheet.is-dense .rc-economic-line { min-height: 4.5mm; padding-top: .4mm; padding-bottom: .4mm; }
-  .rc-sheet.is-dense .rc-economic-control { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 2mm; }
-  .rc-sheet.is-dense .rc-economic-control > * { grid-column: 1 / -1; }
-  .rc-sheet.is-dense .rc-economic-control > .rc-economic-section-label:nth-child(2) { grid-column: 1; grid-row: 2; }
-  .rc-sheet.is-dense .rc-economic-control > .rc-economic-summary.is-main { grid-column: 1; grid-row: 3; }
-  .rc-sheet.is-dense .rc-economic-control > .rc-economic-section-label:nth-child(4) { grid-column: 2; grid-row: 2; }
-  .rc-sheet.is-dense .rc-economic-control > .rc-economic-summary.is-guarantee { grid-column: 2; grid-row: 3; }
   .rc-sheet.is-multipage .rc-financial-block {
     margin-top: 0;
     border-top: 0;
@@ -9255,10 +9068,6 @@ export const buildContractDocumentHtml = ({
       : economicTotalsForDocument.refundsBs > 0
         ? 'LIQUIDADO Y DEVUELTO'
         : 'PAGADO';
-  const economicStatusDetailHtml = totalPendingNowBs > 0.005
-    ? `<small>Servicio ${formatBs(economicPendingItemsBs)} · Garantía ${formatBs(pendingGuaranteeBs)}${economicPendingDamageBs > 0.005 ? ` · Daños ${formatBs(economicPendingDamageBs)}` : ''}</small>`
-    : '';
-  const economicStatusClass = totalPendingNowBs > 0.005 ? 'is-pending' : 'is-paid';
   const economicTypeLabel = (entry) => ({
     deposit: 'Deposito / pago',
     guarantee: 'Garantia apartada',
@@ -9398,67 +9207,37 @@ export const buildContractDocumentHtml = ({
   const economicDocumentLimit = 6;
   const economicVisibleRows = economicLedgerRowsForDocument.slice(-economicDocumentLimit);
   const economicHiddenCount = Math.max(0, economicLedgerRowsForDocument.length - economicVisibleRows.length);
-  const economicLinesHtml = economicVisibleRows.length > 0
-    ? economicVisibleRows.map((entry) => {
-      const note = String(entry?.note ?? '').trim() || 'Sin detalle adicional';
-      const author = String(entry?.editedByName ?? entry?.createdByName ?? '').trim();
-      const dateLabel = entry?.createdAt ? formatDateTime(entry.createdAt) : (entry?.date ? formatDocumentDate(entry.date) : '-');
-      const detailParts = [note, author ? `REG.: ${author}` : ''].filter(Boolean);
-      return `<div class="rc-economic-line">
-        <time>${escapeHtml(dateLabel)}</time>
-        <b>${escapeHtml(economicTypeLabel(entry))}</b>
-        <strong>${entry?.type === 'note' ? '-' : formatBs(entry?.amountBs ?? entry?.amount ?? 0)}</strong>
-        <em>${escapeHtml(detailParts.join(' · '))}</em>
-        <small>${escapeHtml(economicLineStatus(entry))}</small>
-      </div>`;
-    }).join('')
-    : '<div class="rc-economic-empty">Sin movimientos economicos registrados</div>';
-  const economicControlHtml = `
-    <div class="rc-economic-head">
-      <div>
-        <h3 class="rc-bottom-title">Estado economico del contrato</h3>
-        <p class="rc-economic-subtitle">Servicio, garantía y movimientos separados para mostrar con claridad cuánto se pagó y cuánto falta.</p>
-      </div>
-      <span class="rc-economic-status ${economicStatusClass}">
-        <b>${escapeHtml(economicStatusLabel)}</b>
-        ${economicStatusDetailHtml}
-      </span>
-    </div>
-
-    <div class="rc-economic-section-label">Servicio contratado</div>
-    <div class="rc-economic-summary is-main">
-      <span><small>Total servicio</small><strong>${formatBs(printedTotalBs)}</strong></span>
-      <span><small>Pagado al servicio</small><strong>${formatBs(servicePaidForDocumentBs)}</strong></span>
-      <span class="${currentCommercialPendingBs > 0.005 ? 'is-pending' : 'is-paid'}"><small>Saldo del servicio</small><strong>${formatBs(currentCommercialPendingBs)}</strong></span>
-    </div>
-
-    <div class="rc-economic-section-label">Garantía separada del servicio</div>
-    <div class="rc-economic-summary is-guarantee">
-      <span><small>Garantía acordada</small><strong>${formatBs(guaranteeBs)}</strong></span>
-      <span><small>Garantía pagada</small><strong>${formatBs(guaranteePaidBs)}</strong></span>
-      <span class="${pendingGuaranteeBs > 0.005 ? 'is-pending' : 'is-paid'}"><small>Garantía pendiente</small><strong>${formatBs(pendingGuaranteeBs)}</strong></span>
-    </div>
-
-    ${(economicPendingDamageBs > 0.005 || economicTotalsForDocument.refundsBs > 0.005) ? `
-      <div class="rc-economic-section-label">Ajustes posteriores</div>
-      <div class="rc-economic-summary is-secondary">
-        ${economicPendingDamageBs > 0.005 ? `<span class="is-pending"><small>Daños / faltantes pendientes</small><strong>${formatBs(economicPendingDamageBs)}</strong></span>` : ''}
-        ${economicTotalsForDocument.refundsBs > 0.005 ? `<span><small>Devuelto al cliente</small><strong>${formatBs(economicTotalsForDocument.refundsBs)}</strong></span>` : ''}
-      </div>` : ''}
-
-    <p class="rc-economic-explanation"><strong>Cómo leerlo:</strong> saldo del servicio + garantía pendiente${economicPendingDamageBs > 0.005 ? ' + daños/faltantes pendientes' : ''} = total pendiente. La garantía no reduce el alquiler.</p>
-
-    <div class="rc-economic-history-head">
-      <span>Historial de movimientos</span>
-      <small>${economicLedgerRowsForDocument.length} movimiento(s) registrado(s)</small>
-    </div>
-    <div class="rc-economic-lines">${economicLinesHtml}</div>
-    ${economicHiddenCount > 0 ? `<p class="rc-economic-more">+ ${economicHiddenCount} movimiento(s) anterior(es) conservado(s) en el historial</p>` : ''}`;
-
+  const movementRows = economicVisibleRows.map(entry => {
+    const source = entry.type === 'guarantee' && entry.sourceDepositId
+      ? economicLedgerRowsForDocument.find(row => row.type === 'deposit' && row.id === entry.sourceDepositId)
+      : null;
+    const code = entry.cashReceiptCode || entry.receiptCode;
+    const receipt = byId.get(entry.cashMovementId) || byCode.get(code);
+    const method = paymentLabel(receipt, entry);
+    const sourceCode = source?.cashReceiptCode || source?.receiptCode;
+    const note = String(entry.note ?? '').trim();
+    const autoNote = source && /^del dep[oó]sito de .* se apartaron .* como garant[ií]a para .*\.?$/i.test(note);
+    const detail = [
+      source ? 'Incluida en el depósito ' + (sourceCode || formatBs(source.amountBs)) : '',
+      code ? 'Recibo ' + code : (!source && entry.type !== 'note' ? economicLineStatus(entry) : ''),
+      !source && method !== 'Sin dato' ? method : '',
+      !autoNote ? note : '',
+      entry.editedByName || entry.createdByName,
+    ].filter(Boolean).map(escapeHtml).join(' · ');
+    const date = entry.createdAt && Number.isFinite(Date.parse(entry.createdAt))
+      ? new Date(entry.createdAt).toLocaleString('es-BO', {
+        timeZone: 'America/La_Paz', day:'2-digit', month:'2-digit', year:'numeric',
+        hour:'2-digit', minute:'2-digit', hourCycle:'h23',
+      }).replace(',', ' ·')
+      : formatDocumentDate(entry.date);
+    const type = {deposit:'Depósito', guarantee:'Garantía apartada', refund:'Devolución'}[entry.type] || economicTypeLabel(entry);
+    return `<tr class="rc-economic-line"><td>${escapeHtml(date)}</td><td>${escapeHtml(type)}</td>
+      <td>${detail || '—'}</td><td>${entry.type === 'note' ? '—' : formatBs(entry.amountBs ?? entry.amount ?? 0)}</td></tr>`;
+  }).join('');
   const itemFinancialSummaryHtml = hasDailySchedulePricing
     ? `<div class="rc-financial-item"><span>Total de los días</span><strong>${formatBs(computedDocumentItemsSubtotalBs)}</strong></div>
        ${itemDiscountsBs > 0 ? `<div class="rc-financial-item"><span>Descuento ya incluido en los días</span><strong>${formatBs(itemDiscountsBs)}</strong></div>` : ''}`
-    : `<div class="rc-financial-item"><span>Items</span><strong>${formatBs(documentItemsGrossSubtotalBs)}</strong></div>
+    : `<div class="rc-financial-item"><span>Ítems</span><strong>${formatBs(documentItemsGrossSubtotalBs)}</strong></div>
        ${itemDiscountsBs > 0 ? `<div class="rc-financial-item"><span>Descuento items</span><strong>- ${formatBs(itemDiscountsBs)}</strong></div>` : ''}
        ${itemDiscountsBs > 0 ? `<div class="rc-financial-item"><span>Items neto</span><strong>${formatBs(documentItemsSubtotalBs)}</strong></div>` : ''}`;
   const financialSummaryHtml = isQuoteDocument
@@ -9475,23 +9254,53 @@ export const buildContractDocumentHtml = ({
             <div class="rc-financial-item guarantee"><span>Garantia prevista</span><strong>${formatBs(guaranteeBs)}</strong></div>` : ''}
             <div class="rc-financial-item total"><span>${Number(guaranteeBs ?? 0) > 0 ? 'Total con garantia' : 'Total cotizacion'}</span><strong>${formatBs(Number(totalBs) + Math.max(0, Number(guaranteeBs ?? 0)))}</strong></div>
           </div>`
-    : `
-          <div class="rc-financial-summary rc-financial-summary-coherent">
-            ${durationFinancialItemsHtml}
-            ${dailyScheduleFinancialItemsHtml}
-            ${itemFinancialSummaryHtml}
-            <div class="rc-financial-item"><span>Servicios extra</span><strong>${formatBs(servicesSubtotalBs)}</strong></div>
-            <div class="rc-financial-item transport"><span>Transporte</span><strong>${formatBs(deliveryFeeBs)}</strong></div>
-            ${hasManualDiscount ? `<div class="rc-financial-item"><span>Descuento</span><strong>- ${formatBs(discountBs)}</strong></div>` : ''}
-            <div class="rc-financial-item total"><span>Total servicio</span><strong>${formatBs(printedTotalBs)}</strong></div>
-            <div class="rc-financial-item"><span>Pagado servicio</span><strong>${formatBs(servicePaidForDocumentBs)}</strong></div>
-            <div class="rc-financial-item ${currentCommercialPendingBs > 0.005 ? 'pending' : 'paid'}"><span>Saldo servicio</span><strong>${formatBs(currentCommercialPendingBs)}</strong></div>
-            <div class="rc-financial-item guarantee"><span>Garantía acordada</span><strong>${formatBs(guaranteeBs)}</strong></div>
-            <div class="rc-financial-item"><span>Garantía pagada</span><strong>${formatBs(guaranteePaidBs)}</strong></div>
-            <div class="rc-financial-item ${pendingGuaranteeBs > 0.005 ? 'pending' : 'paid'}"><span>Saldo garantía</span><strong>${formatBs(pendingGuaranteeBs)}</strong></div>
-            ${economicPendingDamageBs > 0.005 ? `<div class="rc-financial-item pending"><span>Daños / faltantes</span><strong>${formatBs(economicPendingDamageBs)}</strong></div>` : ''}
-            <div class="rc-financial-item managed"><span>${customerCreditBs > 0.005 ? 'Saldo a favor' : 'Total pendiente'}</span><strong>${formatBs(customerCreditBs > 0.005 ? customerCreditBs : totalPendingNowBs)}</strong></div>
-          </div>`;
+    : '';
+  const accountLine = (label, value, balance = false) => `
+    <div class="rc-financial-item ${balance ? (value > 0.005 ? 'pending' : 'paid') : ''}">
+      <span>${label}</span><strong>${formatBs(value)}</strong>
+    </div>`;
+  const due = totalPendingNowBs > 0.005;
+  const credit = customerCreditBs > 0.005;
+  const accountHtml = isQuoteDocument ? '' : `
+    <section class="rc-account rc-economic-control">
+      <div class="rc-account-head">
+        <h2>Estado de cuenta</h2>
+        <div class="rc-economic-status ${credit ? 'is-credit' : due ? 'is-pending' : ''}">
+          ${credit ? '' : due ? 'PENDIENTE' : '✓ ' + economicStatusLabel}
+          <span><b>${credit ? economicStatusLabel : due ? 'TOTAL PENDIENTE ' + formatBs(totalPendingNowBs) : 'Total pendiente ' + formatBs(totalPendingNowBs)}</b></span>
+        </div>
+      </div>
+      <div class="rc-financial-block">
+        <div class="rc-account-col"><h4>Detalle del servicio</h4>
+          ${durationFinancialItemsHtml}${dailyScheduleFinancialItemsHtml}${itemFinancialSummaryHtml}
+          ${accountLine('Servicios extra', servicesSubtotalBs)}
+          ${accountLine('Transporte', deliveryFeeBs)}
+          ${hasManualDiscount ? accountLine('Descuento', -discountBs) : ''}
+        </div>
+        <div class="rc-account-col"><h4>Servicio contratado</h4>
+          ${accountLine('Total del servicio', printedTotalBs)}
+          ${accountLine('Pagado', servicePaidForDocumentBs)}
+          ${accountLine('Saldo', currentCommercialPendingBs, true)}
+        </div>
+        <div class="rc-account-col"><h4>Garantía</h4>
+          ${accountLine('Acordada', guaranteeBs)}
+          ${accountLine('Pagada', guaranteePaidBs)}
+          ${accountLine('Pendiente', pendingGuaranteeBs, true)}
+        </div>
+      </div>
+      <div class="rc-account-total">Total a pagar (servicio + garantía)<strong>${formatBs(Number(printedTotalBs) + Number(guaranteeBs))}</strong></div>
+      ${economicPendingDamageBs > 0.005 ? accountLine('Daños y faltantes pendientes', economicPendingDamageBs, true) : ''}
+      ${economicTotalsForDocument.refundsBs > 0.005 ? accountLine('Devuelto al cliente', economicTotalsForDocument.refundsBs) : ''}
+      ${credit ? accountLine('Saldo a favor', customerCreditBs) : ''}
+      <h3 class="rc-history-title">Historial de movimientos</h3>
+      <table>
+        <colgroup><col style="width:21%"><col style="width:21%"><col style="width:42%"><col style="width:16%"></colgroup>
+        <thead><tr><th>Fecha y hora</th><th>Movimiento</th><th>Detalle</th><th>Importe</th></tr></thead>
+        <tbody>${movementRows || '<tr><td colspan="4">Sin movimientos registrados</td></tr>'}</tbody>
+      </table>
+      ${economicHiddenCount ? `<small>Se muestran los últimos ${economicDocumentLimit} de ${economicLedgerRowsForDocument.length} movimientos.</small>` : ''}
+      <div class="rc-account-note"><b>Observaciones</b>${escapeHtml(observations)}</div>
+    </section>`;
   const deliveryDate = formatDocumentScheduleDate(deliveryOut?.scheduledDate ?? contract?.deliveryDate ?? rental.rentalDate);
   const deliveryStart = deliveryOut?.windowStart ?? contract?.deliveryWindowStart ?? '-';
   const deliveryEnd = deliveryOut?.windowEnd ?? contract?.deliveryWindowEnd ?? '-';
@@ -9580,7 +9389,7 @@ export const buildContractDocumentHtml = ({
           </div>
           <strong>N&deg; ${escapeHtml(mainCode)}</strong>
         </section>
-      <section class="rc-closeout">
+      ${isQuoteDocument ? `<section class="rc-closeout">
         <div class="rc-closeout-writing">
           <section class="rc-bottom">
             <div class="rc-observations">
@@ -9588,36 +9397,29 @@ export const buildContractDocumentHtml = ({
               <strong>Observaciones:</strong>
               <p>${escapeHtml(observations)}</p>
             </div>
-            ${isQuoteDocument ? '' : `<div class="rc-economic-control">
-              ${economicControlHtml}
-            </div>`}
           </section>
-
-          ${isQuoteDocument ? '' : `<section class="rc-client-materials">
+        </div>
+        <section class="rc-financial-block">${financialSummaryHtml}</section>
+      </section>` : `${accountHtml}
+          <section class="rc-client-materials rc-account-materials">
             <div class="rc-material-grid">
               <div class="rc-material-box">
                 <h4>Material dejado al cliente</h4>
                 <div class="rc-material-lines"><span></span><span></span><span></span><span></span><span></span><span></span><span></span></div>
               </div>
               <div class="rc-material-box">
-                <h4>Material que falta entregar al cliente</h4>
+                <h4>Material pendiente de entrega</h4>
                 <div class="rc-material-lines"><span></span><span></span><span></span><span></span><span></span><span></span><span></span></div>
               </div>
             </div>
           </section>`}
-        </div>
-
-        <section class="rc-financial-block">
-          ${financialSummaryHtml}
-        </section>
-      </section>
 
       <div class="rc-page-bottom">
         <section class="rc-page-bottom-signatures">
           <section class="rc-signatures">
             ${isQuoteDocument
               ? `<div class="rc-signature"><div class="rc-signature-line"><strong>Cliente - conformidad comercial</strong><span>${escapeHtml(documentCustomerName)} | Cotizacion revisada</span></div></div><div class="rc-signature"><div class="rc-signature-line"><strong>El Copetin</strong><span>${escapeHtml(responsibleName)} | Responsable</span></div></div>`
-              : `<div class="rc-signature"><div class="rc-signature-line"><strong>Cliente - recibe conforme</strong><span>${escapeHtml(rental.customerName)} | Entrega revisada</span></div></div><div class="rc-signature"><div class="rc-signature-line"><strong>Cliente - devuelve conforme</strong><span>${escapeHtml(rental.customerName)} | Devolucion revisada</span></div></div>`}
+              : `<div class="rc-signature"><div class="rc-signature-line"><strong>Cliente · Recibe conforme</strong><span>${escapeHtml(documentCustomerName)}</span></div></div><div class="rc-signature"><div class="rc-signature-line"><strong>Cliente · Devuelve conforme</strong><span>${escapeHtml(documentCustomerName)}</span></div></div>`}
           </section>
         </section>
 

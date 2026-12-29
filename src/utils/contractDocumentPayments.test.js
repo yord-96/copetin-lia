@@ -51,9 +51,9 @@ test('1179: tres recibos suman 30000, garantía 3000 y abono comercial 27000 sin
   assert.equal(result.ledger.filter(row=>row.type==='deposit').length,3);
   assert.equal(contract.economicLedger[0].amountBs,20000);
   const html=buildContractDocumentHtml({contract,rental,cashMovements:cash,deliveries:[],settings:{},items:[]}).replace(/\s|&nbsp;/g,'');
-  assert.match(html,/<small>Pagadoalservicio<\/small><strong>Bs27[.,]000[.,]00/);
-  assert.match(html,/<small>Saldodelservicio<\/small><strong>Bs7[.,]253[.,]50/);
-  assert.match(html,/<span>Totalpendiente<\/span><strong>Bs7[.,]253[.,]50/);
+  assert.match(html,/<span>Pagado<\/span><strong>Bs27[.,]000[.,]00/);
+  assert.match(html,/<span>Saldo<\/span><strong>Bs7[.,]253[.,]50/);
+  assert.match(html,/<b>TOTALPENDIENTEBs7[.,]253[.,]50/);
   assert.ok(html.includes('RC-3'));
 });
 
@@ -82,4 +82,25 @@ test('split replacement receipts do not count the original deposit twice', () =>
  assert.equal(result.appliedBs,50);assert.equal(result.receivedBs,100);assert.equal(result.reservedBs,50);
  assert.deepEqual([c,cash],before);
  assert.equal(reconcileContractDocumentPayments(c,{},cash.slice(1)).appliedBs,50);
+});
+
+test('estado de cuenta separa servicio y garantía e identifica el depósito sin sumar dos veces', () => {
+  const createdAt = '2026-12-22T02:34:00Z';
+  const items = [{itemId:'a', itemName:'Mesa', quantity:1, unitPriceBs:395, lineTotalBs:395}];
+  const contract = {
+    items, deliveryFeeBs:40, totals:{totalBs:435, subtotalBs:395, deliveryFeeBs:40, guaranteeBs:150},
+    economicLedger:[
+      {type:'deposit', id:'deposit', amountBs:585, createdAt, cashReceiptCode:'RC-16014'},
+      {type:'guarantee', id:'reserve', sourceDepositId:'deposit', amountBs:150, createdAt},
+    ],
+  };
+  const html = buildContractDocumentHtml({contract, rental:{items,depositBs:150}, deliveries:[], settings:{}});
+  const account = html.split('<section class="rc-account rc-economic-control">')[1].split('</section>')[0];
+  assert.match(account, /✓ PAGADO/);
+  assert.match(account, /Total pendiente Bs\s*0,00/);
+  assert.match(account, /Total del servicio<\/span><strong>Bs\s*435,00/);
+  assert.match(account, /Total a pagar \(servicio \+ garantía\)<strong>Bs\s*585,00/);
+  assert.match(account, /Incluida en el depósito RC-16014/);
+  assert.match(account, /21\/12\/2026 · 22:34/);
+  assert.equal(account.match(/class="rc-economic-line"/g).length, 2);
 });
