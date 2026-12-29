@@ -1,3 +1,4 @@
+import { getCashBusinessDate } from '../utils/cashLedgerOrder.js';
 import { createAttendanceVisibility } from '../utils/attendanceVisibility.js';
 import { getCashMovementRegistrant, getCashMovementBeneficiary } from '../utils/cashMovementParties.js';
 import { compareCashLedgerOrder } from '../utils/cashLedgerOrder.js';
@@ -7447,6 +7448,30 @@ const getReferenceContractStyles = (paperSize = 'oficio') => {
   }
   .rc-title { padding: 1mm 0 1.5mm; text-align: center; font-family: Georgia, "Times New Roman", serif; }
   .rc-title h1 { margin: 0; font-size: 24px; font-weight: 500; letter-spacing: 1.1px; }
+  .rc-title.rc-annotated {
+    display:grid; grid-template-columns: 1fr auto 1fr; align-items:center; column-gap: 2mm;
+  }
+  .rc-annotated .rc-title-center { grid-column: 2; grid-row: 1; }
+
+  .rc-ink { grid-area: 1 / 1 / 2 / 2; color:#b51731; font: italic 700 11px/1.14 Arial,sans-serif; text-align:left; }
+  .rc-ink-refund { grid-column: 3; }
+  .rc-ink-refund span:first-child { font-size:10px; }
+  .rc-ink-row { display:grid; grid-template-columns: max-content minmax(8mm,1fr) minmax(0,42%); align-items:center; gap:1mm; min-height:8mm; }
+  .rc-ink-row span:first-child { align-self:end; white-space:nowrap; }
+  .rc-ink-row span:last-child { overflow-wrap:anywhere; transform:rotate(-2deg); }
+  .rc-ink-row svg { width:100%; max-height:27px; fill:none; stroke:currentColor; stroke-width:1.65; stroke-linecap:round; stroke-linejoin:round; }
+  .rc-ink-total { margin-top:.6mm; }
+  .rc-ink-pair { display:grid; grid-template-columns:max-content max-content; align-items:end; padding-top:48px; font-size:13px; }
+  .rc-ink-pair.is-long { font-size:10px; }
+  .rc-ink-pair.is-long b + b span { font-size:9px; }
+  .rc-ink-pair.is-long b + b svg { width:32px; }
+  .rc-ink-pair.is-long b + b span { left:calc(55% + 35px); }
+  .rc-ink-pair b { position:relative; white-space:nowrap; }
+  .rc-ink-pair b + b { margin-left:5px; }
+  .rc-ink-pair svg { position:absolute; bottom:100%; left:55%; width:42px; height:44px; fill:none; stroke:currentColor; stroke-width:1.5; stroke-linejoin:round; stroke-linecap:round; }
+  .rc-ink-pair b + b svg { width:47px; height:23px; }
+  .rc-ink-pair span { position:absolute; left:calc(55% + 45px); bottom:calc(100% + 25px); font-size:10.5px; line-height:1.06; transform:rotate(-4deg); }
+  .rc-ink-pair b + b span { left:calc(55% + 50px); bottom:100%; }
   .rc-title p {
     margin: .7mm 0 0;
     color: #a66a20;
@@ -9251,19 +9276,19 @@ export const buildContractDocumentHtml = ({
     if (entry?.isCashRegistered) return 'COBRADO EN CAJA';
     return entry?.type === 'note' ? 'INFORMATIVO' : 'ANOTADO';
   };
+  const receipts = cashMovements.filter(row => !row.deletedAt && !isVoidedCashMovement(row));
+  const byId = new Map(receipts.filter(row => row.id).map(row => [row.id, row]));
+  const byCode = new Map(receipts.filter(row => row.receiptCode).map(row => [row.receiptCode, row]));
+  const paymentLabel = (receipt, fallback = {}) => {
+    const method = String(receipt?.paymentMethod || fallback.paymentMethod || '').trim().toLowerCase();
+    const account = String(receipt?.paymentAccount || (method === String(fallback.paymentMethod || '').toLowerCase() && fallback.paymentAccount) || '').trim().toUpperCase();
+    if (method === 'efectivo' || method === 'cash') return 'Efectivo';
+    if (method === 'qr' || method === 'transferencia') {
+      return [method === 'qr' ? 'QR' : 'Transferencia', account].filter(Boolean).join(' ');
+    }
+    return method || account || 'Sin dato';
+  };
   if (documentKind === 'book' || documentKind === 'book_quote') {
-    const receipts = cashMovements.filter(row => !row.deletedAt && !isVoidedCashMovement(row));
-    const byId = new Map(receipts.filter(row => row.id).map(row => [row.id, row]));
-    const byCode = new Map(receipts.filter(row => row.receiptCode).map(row => [row.receiptCode, row]));
-    const paymentLabel = (receipt, fallback = {}) => {
-      const method = String(receipt?.paymentMethod || fallback.paymentMethod || '').trim().toLowerCase();
-      const account = String(receipt?.paymentAccount || (method === String(fallback.paymentMethod || '').toLowerCase() && fallback.paymentAccount) || '').trim().toUpperCase();
-      if (method === 'efectivo' || method === 'cash') return 'Efectivo';
-      if (method === 'qr' || method === 'transferencia') {
-        return [method === 'qr' ? 'QR' : 'Transferencia', account].filter(Boolean).join(' ');
-      }
-      return method || account || 'Sin dato';
-    };
     const bookPayments = entry => {
       if (entry.type === 'note' || (entry.type === 'guarantee' && entry.sourceDepositId)) return [];
       if (isGuaranteeDamageApplication(entry)) return [{ method: 'Garantía retenida' }];
@@ -9305,6 +9330,71 @@ export const buildContractDocumentHtml = ({
     };
     return bookOutput === 'data' ? bookData : buildContractBookReport(bookData);
   }
+
+  // Use only reconciled deposits. A guarantee allocation is not a second payment.
+  const headerMovements = { deposit: [], refund: [] };
+  if (!isQuoteDocument) {
+    const seenReceipts = new Set();
+    for (const entry of economicLedgerRowsForDocument) {
+      const refund = entry.type === 'refund';
+      if (!refund && (entry.type !== 'deposit' || entry.documentContractAllocationBs == null)) continue;
+      const receipt = byId.get(entry.cashMovementId) || byCode.get(entry.cashReceiptCode);
+      if (refund && (entry.refundSource === 'surplus'
+        || !(entry.refundSource === 'guarantee' || receipt?.accountingTag === 'guarantee_refund')
+        || !(receipt || entry.isCashRegistered || entry.cashMovementId || entry.cashReceiptCode))) continue;
+      if (refund && (receipt?.accountingTag === 'contract_overpayment_refund'
+        || cashMovements.some(row => ((entry.cashMovementId && row.id === entry.cashMovementId)
+          || (entry.cashReceiptCode && row.receiptCode === entry.cashReceiptCode))
+          && (row.deletedAt || isVoidedCashMovement(row) || row.receiptStatus === 'eliminado')))) continue;
+      const parts = entry.documentReplacementIds?.length
+        ? entry.documentReplacementIds.map(id => byId.get(id)).filter(Boolean) : [receipt];
+      for (const part of parts) {
+        const key = part?.id || entry.cashMovementId || entry.cashReceiptCode || entry.id;
+        if (key && seenReceipts.has(key)) continue;
+        const amount = Number(part?.amountBs ?? entry.amountBs ?? entry.amount);
+        if (!(amount > 0)) continue;
+        if (key) seenReceipts.add(key);
+        const stamp = part?.receiptIssuedAt || part?.createdAt || entry.cashRegisteredAt || entry.createdAt || entry.date;
+        const date = formatDocumentDate(getCashBusinessDate(stamp || null)).replace(/\/(\d{2})(\d{2})$/, '/$2');
+        headerMovements[entry.type].push({ amount, date, method: paymentLabel(part, entry) });
+      }
+    }
+  }
+  const headerAnnotation = (rows, refund = false) => {
+    if (!rows.length) return '';
+    if (!refund && rows.length === 2) {
+      const money = new Intl.NumberFormat('es-BO', { maximumFractionDigits: 2 });
+      const long = rows.map(row => money.format(row.amount)).join('').length > 8 || rows[1].method.length > 12;
+      return `<div class="rc-ink rc-ink-pair${long ? ' is-long' : ''}">${rows.map(({ amount, date, method }, index) =>
+        `<b>${index ? '+ ' : 'Bs '}${money.format(amount)}
+          <svg viewBox="0 0 46 42" preserveAspectRatio="none" aria-hidden="true">
+            <path d="M1 41 Q14 9 44 5 L35 1 Q39 6 36 11 L44 5"/>
+          </svg>
+          <span>${escapeHtml(date)}<br>${escapeHtml(method)}</span>
+        </b>`).join('')}</div>`;
+    }
+    const total = rows.reduce((sum, row) => sum + Math.round(row.amount * 100), 0) / 100;
+    const groups = [];
+    for (const row of rows) {
+      const previous = groups.at(-1);
+      if (previous && previous.date === row.date && previous.method === row.method && rows.length > 2) {
+        previous.amount += row.amount;
+      } else groups.push({ ...row });
+    }
+    const compact = groups.length > 2;
+    const visible = compact ? rows.slice(-1) : groups;
+    const label = total + 0.005 < Number(guaranteeBs) ? 'Dev. parcial' : 'Devuelta';
+    return `<div class="rc-ink ${refund ? 'rc-ink-refund' : 'rc-ink-payments'}">
+      ${visible.map(({ amount, date, method }, index) => `<div class="rc-ink-row">
+        <span>${refund ? 'Garantía<br>' : ''}${compact ? 'Último ' : index ? '+ ' : ''}${formatBs(amount)}</span>
+        <svg viewBox="0 0 76 28" aria-hidden="true"><path d="M2 26 C14 6 46 3 73 5 Q67 2 61 1 Q66 6 62 11 Q67 7 73 5"/></svg>
+        <span>${refund ? label : escapeHtml(date)}<br>${escapeHtml(refund ? date : method)}</span>
+      </div>`).join('')}
+      ${visible.length > 1 || compact ? `<div class="rc-ink-total">${compact ? 'Total (' + rows.length + ') ' : '= '}${formatBs(total)}</div>` : ''}
+    </div>`;
+  };
+  const paymentInk = headerAnnotation(headerMovements.deposit);
+  const refundInk = headerAnnotation(headerMovements.refund, true);
   const economicDocumentLimit = 6;
   const economicVisibleRows = economicLedgerRowsForDocument.slice(-economicDocumentLimit);
   const economicHiddenCount = Math.max(0, economicLedgerRowsForDocument.length - economicVisibleRows.length);
@@ -9440,9 +9530,12 @@ export const buildContractDocumentHtml = ({
         </div>
       </header>
 
-      <section class="rc-title">
+      <section class="rc-title${paymentInk || refundInk ? ' rc-annotated' : ''}">
+        ${paymentInk}${refundInk}
+        ${paymentInk || refundInk ? '<div class="rc-title-center">' : ''}
         <h1>${isQuoteDocument ? 'COTIZACIÓN DE ALQUILER' : 'CONTRATO DE ALQUILER'}</h1>
         <i></i>
+        ${paymentInk || refundInk ? '</div>' : ''}
       </section>
 
       <section class="rc-upper rc-operational">
