@@ -1,9 +1,11 @@
 ﻿import { createHash, randomBytes } from 'node:crypto';
+import fs from 'node:fs';
+import path from 'node:path';
 import { Router } from 'express';
 import { areasFor, itemTeam, weekOf } from '../../src/utils/teamBooks.js';
 import { canAccessCompany, getUserRoleIds } from '../../src/utils/permissions.js';
 import { hashPassword, buildContractDocumentHtml } from '../../src/services/webBridge.js';
-import { getStateSnapshot, updateStateSnapshot } from '../storage/fileStateStore.js';
+import { getStateStoreInfo, getStateSnapshot, updateStateSnapshot } from '../storage/fileStateStore.js';
 
 const reject = (status,message) => { throw Object.assign(new Error(message),{status}); };
 const supervisor=user=>getUserRoleIds(user).some(id=>['admin','super_admin','developer'].includes(id));
@@ -112,7 +114,21 @@ export function advance(state,user,body) {
 
 export function teamBooksRouter() {
   const router=Router();
-  const sessions=new Map();
+  // A restart must not invalidate a verified browser session. Store only
+  // digests, outside the public tree and the application state backups.
+  const directory=getStateStoreInfo().stateFilePath+'.team-sessions';
+  const ttl=10*60*60*1000;
+  const digest=value=>createHash('sha256').update(value).digest('hex');
+  const sessionPath=key=>path.join(directory,digest(key));
+  const stamp=actor=>digest(JSON.stringify([actor.id,actor.passwordHash,actor.passwordChangedAt]));
+  function prune(now){
+    for(const name of fs.readdirSync(directory)){
+      if(!/^[a-f0-9]{64}$/.test(name)) continue;
+      const file=path.join(directory,name);
+      const stat=fs.statSync(file,{throwIfNoEntry:false});
+      if(stat && stat.mtimeMs+ttl<=now) fs.rmSync(file,{force:true});
+    }
+  }
   const attempts=new Map();
   const run=handler=>async(req,res,next)=>{
     res.set('Cache-Control','no-store');
@@ -134,19 +150,33 @@ export function teamBooksRouter() {
       reject(401,'Vuelve a iniciar sesión.');
     }
     attempts.delete(id);
-    for (const [key,s] of sessions) if (s.until<Date.now()) sessions.delete(key);
+    fs.mkdirSync(directory,{recursive:true,mode:0o700});
+    prune(now);
     const key=randomBytes(32).toString('hex');
-    sessions.set(key,{id:actor.id,hash:actor.passwordHash,until:Date.now()+43200000});
+    fs.writeFileSync(sessionPath(key),JSON.stringify({id:actor.id,stamp:stamp(actor)}),{flag:'wx',mode:0o600});
     res.json({key});
   }));
-  router.delete('/session',(req,res)=>{sessions.delete(token(req));res.sendStatus(204);});
+  router.delete('/session',run((req,res)=>{
+    if(token(req)) fs.rmSync(sessionPath(token(req)),{force:true});
+    res.sendStatus(204);
+  }));
   function identify(req,state) {
-    const session=sessions.get(token(req));
-    if (!session || session.until<Date.now()) reject(401,'Vuelve a iniciar sesión para consultar los libros.');
+    const key=token(req);
+    const confirm=()=>reject(401,'Confirma tu contraseña para acceder a la Mesa de trabajo.');
+    if(!/^[a-f0-9]{64}$/.test(key||'')) confirm();
+    const file=sessionPath(key);
+    const stat=fs.statSync(file,{throwIfNoEntry:false});
+    if(!stat || stat.mtimeMs+ttl<=Date.now()) confirm();
+    const session=JSON.parse(fs.readFileSync(file,'utf8'));
     const actor=actorOf(state,session.id);
-    if (actor.passwordHash!==session.hash) reject(401,'Vuelve a iniciar sesión.');
+    if (stamp(actor)!==session.stamp) confirm();
+    if(Date.now()-stat.mtimeMs>60000) fs.utimesSync(file,new Date(),new Date());
     return actor;
   }
+  router.get('/session',run(async(req,res)=>{
+    const {state}=await getStateSnapshot();
+    res.json({id:identify(req,state).id});
+  }));
   function checkDay(day) {
     if (!/^\d{4}-\d\d-\d\d$/.test(day) || !Number.isFinite(Date.parse(day))) reject(400,'Fecha no válida.');
   }

@@ -43,6 +43,11 @@ test('libros por Ã¡rea, permisos, parciales, historial, concurrencia y ampliaciÃ
       body:body?JSON.stringify(body):undefined});
     return [res.status,await res.json()];
   };
+  const {teamBooksRouter}=await import('./teamBooks.js');
+  // A new router has no in-memory state from the login request.
+  app.use('/restarted',teamBooksRouter());
+  const restored=(method='GET')=>fetch('http://127.0.0.1:'+server.address().port+'/restarted/session',{
+    method,headers:{Authorization:'Bearer '+key}});
   const query='?day=2026-12-29&area=';
   assert.equal((await call(query+'gasas'))[0],401);
   assert.equal((await call('/session',{id:'u',password:'incorrecta'}))[0],401);
@@ -50,6 +55,10 @@ test('libros por Ã¡rea, permisos, parciales, historial, concurrencia y ampliaciÃ
   assert.ok(key);
   assert.equal((await call(query+'general'))[0],403);
   assert.equal((await call('/preview?contract=c0'))[0],403);
+  assert.equal((await restored()).status,200);
+  assert.equal((await restored('DELETE')).status,204);
+  assert.equal((await call(query+'gasas'))[0],401);
+  key=(await call('/session',{id:'u',password:'prueba-123'}))[1].key;
   const teamKey=key;
   key=(await call('/session',{id:'admin',password:'prueba-123'}))[1].key;
   assert.equal((await call(query+'general'))[1].length,16);
@@ -57,6 +66,8 @@ test('libros por Ã¡rea, permisos, parciales, historial, concurrencia y ampliaciÃ
   assert.ok((await call('/preview?contract=c0'))[1].html);
   assert.equal((await call('',{area:'general',day:'2026-12-29'}))[0],403);
   assert.equal((await call(query+'gasas'))[0],403);
+  await updateStateSnapshot(s=>{s.users[1].passwordHash=hashPassword('otra-clave');return s;});
+  assert.equal((await restored()).status,401);
   key=teamKey;
   assert.equal((await call(query+'manteleria'))[0],403);
   let [status,rows]=await call(query+'gasas');

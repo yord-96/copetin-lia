@@ -14,7 +14,7 @@ function Folder({index,rows,busy,onOpen,buttonRef}) {
   const units=rows.reduce((total,c)=>total+count(c.lines,'qty'),0);
   return <button ref={buttonRef} className="tb-folder" onClick={onOpen}
     style={{'--lane':colors[index],viewTransitionName:'team-folder-'+index}}
-    aria-label={'Abrir '+stages[index]+', '+plural(rows.length,'contrato')}>
+    aria-label={'Abrir '+stages[index]+', '+(busy?'Cargando':plural(rows.length,'contrato'))}>
     <span className="tb-tab">LIBRO 0{index+1}</span>
     <span className="tb-paper" aria-hidden="true"/>
     <span className="tb-cover">
@@ -221,7 +221,7 @@ export default function TeamBooks({user}) {
       try {
         const rows=await api.books.list(area,all?'all':start);
         if(!disposed){setCards(rows);setError(null);}
-      } catch(e){if(!disposed){setError(e);setCards([]);}}
+      } catch(e){if(!disposed){setError(e instanceof TypeError?new Error('Sin conexión con la Mesa. Pulsa Actualizar para reintentar.'):e);setCards([]);}}
       finally{loading=false;if(!disposed)setBusy(false);}
     }
     load();
@@ -267,14 +267,14 @@ export default function TeamBooks({user}) {
       </select>}
       {areas.length>1 && <select aria-label="Área" value={area} onChange={e=>change(day,e.target.value)}>{areas.map(id=><option key={id} value={id}>{teams[id]}</option>)}</select>}
       <label className="tb-search"><Search size={17}/><input type="search" aria-label="Buscar" placeholder="Buscar contrato, cliente o producto" value={query} onChange={e=>setQuery(e.target.value)}/></label>
-      <strong>{plural(opened===null?group(filtered).length:groups[opened].length,'contrato')}</strong>
+      {!error && <strong>{busy?'Cargando…':plural(opened===null?group(filtered).length:groups[opened].length,'contrato')}</strong>}
       <button className="tb-reload" onClick={refresh}><RefreshCw size={15}/> Actualizar</button>
     </div>
     {notice && <p role="status">{notice}</p>}
     {error && <p role="alert">{error.message}</p>}
     {error?.status===401 && <form className="tb-tools" onSubmit={async e=>{
       e.preventDefault();
-      try {await api.books.login(user.id,password);setPassword('');refresh();}catch(ex){setError(ex);}
+      try {await api.books.login(user.id,password);setPassword('');setBusy(true);setError(null);refresh();}catch(ex){setError(ex);}
     }}><input type="password" autoComplete="current-password" placeholder="Confirma tu contraseña" required value={password} onChange={e=>setPassword(e.target.value)}/><button>Continuar</button></form>}
     {!error && opened===null && <div className="tb-desk">
       {groups.map((rows,i)=><Folder key={i} index={i} rows={rows} busy={busy}
@@ -284,7 +284,7 @@ export default function TeamBooks({user}) {
       <div className="tb-ribbon">
         <button ref={backButton} onClick={()=>window.history.back()}><ArrowLeft size={18}/> Atrás</button>
         <h2>{stages[opened]}</h2>
-        <strong>{groups[opened].length}</strong>
+        <strong>{busy?'…':groups[opened].length}</strong>
       </div>
       <div className="tb-pages">
         {!groups[opened].length && <p className="tb-empty">{busy?'Cargando…':query?'Sin coincidencias en esta carpeta':'Sin contratos en esta carpeta'}</p>}

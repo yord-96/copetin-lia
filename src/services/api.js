@@ -3961,8 +3961,8 @@ async function requestBooks(path, body, method = body ? 'POST' : 'GET') {
     body:body ? JSON.stringify(body) : undefined,
   });
   if (response.status === 204) return;
-  const result = await response.json();
-  if (!response.ok) throw Object.assign(new Error(result.error || 'No se pudo abrir el tablero.'),{status:response.status});
+  const result = await response.json().catch(()=>null);
+  if (!response.ok || !result) throw Object.assign(new Error(result?.error || 'No se pudo consultar la Mesa. Vuelve a intentar.'),{status:response.status});
   return result;
 }
 async function openBooks(id,password) {
@@ -4308,7 +4308,19 @@ export const api = {
       // coleccion evita bloquear el ingreso con el bootstrap completo, especialmente
       // en celulares, sin cambiar permisos ni la validacion contra el servidor.
       await fetchServerCollections(['users'], 'auth-session-users');
-      return bridge.auth.getSession();
+      const restored=await bridge.auth.getSession();
+      const existingKey=sessionStorage.getItem(booksToken);
+      if (existingKey && restored?.allowedTabs?.includes('libros')) {
+        try {
+          const verified=await requestBooks('/session');
+          if (verified.id!==restored.id && sessionStorage.getItem(booksToken)===existingKey)
+            sessionStorage.removeItem(booksToken);
+        } catch (error) {
+          if ([401,403].includes(error.status) && sessionStorage.getItem(booksToken)===existingKey)
+            sessionStorage.removeItem(booksToken);
+        }
+      } else if(existingKey) sessionStorage.removeItem(booksToken);
+      return restored;
     },
     login: async (payload) => {
       // Las credenciales y permisos viven en usuarios. Validamos esa coleccion
@@ -4329,6 +4341,7 @@ export const api = {
           downloaded: hasLoadedServerState,
         });
       }
+      sessionStorage.removeItem(booksToken);
       if (publicSession.allowedTabs?.includes('libros') && !__requiresFullStatePush) {
         await openBooks(publicSession.id,payload.password).catch(()=>sessionStorage.removeItem(booksToken));
       }
