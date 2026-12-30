@@ -652,7 +652,7 @@ export const useAppController = () => {
     // Calendario, Ordenes, Usuarios y Asistencia tienen cargas pequenas propias.
     // El resto del sistema conserva la carga completa, pero de forma diferida.
     if (
-      ['caja', 'alquiler', 'disponibilidad', 'asistencia', 'usuarios', 'items', 'personal', 'proveedores'].includes(String(activeTab))
+      ['libros', 'caja', 'alquiler', 'disponibilidad', 'asistencia', 'usuarios', 'items', 'personal', 'proveedores'].includes(String(activeTab))
       || String(activeTab).startsWith('contabilidad')
       || String(activeTab).startsWith('inventario')
     ) return;
@@ -886,6 +886,7 @@ export const useAppController = () => {
     document.addEventListener('visibilitychange', resumeOrders);
 
     const unsubscribe = api.sync.subscribe((event) => {
+      if (activeTab === 'libros' && event?.domain !== 'presence') return;
       if (disposed) return;
       if (event?.domain === 'cash' && event?.contract?.id) {
         setContracts(current => current.map(row => row.id === event.contract.id ? event.contract : row));
@@ -1103,7 +1104,7 @@ export const useAppController = () => {
       return;
     }
     if (
-      ['caja', 'alquiler', 'disponibilidad', 'personal', 'asistencia', 'usuarios', 'items', 'proveedores'].includes(String(activeTab))
+      ['libros', 'caja', 'alquiler', 'disponibilidad', 'personal', 'asistencia', 'usuarios', 'items', 'proveedores'].includes(String(activeTab))
       || String(activeTab).startsWith('contabilidad')
       || String(activeTab).startsWith('inventario')
     ) {

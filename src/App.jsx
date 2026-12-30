@@ -40,6 +40,7 @@ const loadUsersSection = () => import('./components/sections/UsersSection');
 const loadServiceOrdersSection = () => import('./components/sections/ServiceOrdersSection');
 const loadAvailabilitySection = () => import('./components/sections/AvailabilitySection');
 const loadAttendanceSection = () => import('./components/sections/AttendanceSection');
+const TeamBooks = lazy(() => import('./components/sections/TeamBooks'));
 const OwnerTabletWorkspace = lazy(() => import('./components/owner/OwnerTabletWorkspace'));
 const loadInventoryDashboardSection = () => import('./components/sections/InventoryDashboardSection');
 const loadSuppliersSection = () => import('./components/sections/SuppliersSection');
@@ -576,7 +577,8 @@ function AdminApp() {
     }
 
     const showWorkspaceHeader =
-      controller.activeTab !== 'resumen'
+      controller.activeTab !== 'libros'
+      && controller.activeTab !== 'resumen'
       && controller.activeTab !== 'items'
       && controller.activeTab !== 'usuarios'
       && controller.activeTab !== 'recibos'
@@ -601,6 +603,10 @@ function AdminApp() {
         ) : null}
 
         {controller.error && <p className="status error">{controller.error}</p>}
+
+        {controller.activeTab === 'libros' && canAccessTab(controller.currentUser, 'libros') && (
+          <TeamBooks key={controller.currentUser.id} user={controller.currentUser} />
+        )}
 
         {controller.activeTab === 'resumen' && (
           <SummarySection

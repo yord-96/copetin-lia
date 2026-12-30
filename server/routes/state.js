@@ -18,6 +18,7 @@ import { applyInventoryStockMovement, applyClientUpdate } from '../../src/servic
 import { regularizeReturn } from '../../src/utils/returnAdditions.js';
 import { getOutstandingInventoryLineQuantity, getOutstandingContractLineQuantity } from '../../src/utils/availability.js';
 import { manageAttendance, canManageAttendance } from '../../src/utils/attendanceManagement.js';
+import { teamBooksRouter } from './teamBooks.js';
 import { isOwnerTabletUser, buildOwnerAttendanceDay } from '../../src/utils/ownerTablet.js';
 import { canManageAccounting, canAccessTab } from '../../src/utils/permissions.js';
 import { attendanceNeedsPhoto } from '../../src/utils/attendancePolicy.js';
@@ -635,6 +636,7 @@ const readRawRequestBody = async (req, maxBytes = MAX_CHUNKED_STATE_BYTES) => {
 };
 
 router.use('/__copetin_db', requireInternalKey);
+router.use('/__copetin_db/team-books', teamBooksRouter());
 router.use('/__copetin_db/accounting/vip-prepaid', vipPrepaidRouter);
 
 router.post('/__copetin_db/database/export', async (req, res, next) => {

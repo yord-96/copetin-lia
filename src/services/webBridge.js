@@ -35,21 +35,23 @@ const PRESENCE_TTL_MS = 90 * 1000;
 const SESSION_TTL_MS = 10 * 60 * 60 * 1000;
 const USER_COLORS = ['#df3f05', '#2563eb', '#16a34a', '#9333ea', '#db2777', '#0891b2', '#ca8a04', '#dc2626'];
 
+import { teamRoles } from '../utils/teamBooks.js';
 const ROLE_DEFINITIONS = {
+  ...teamRoles,
   developer: {
     label: 'Developer',
     defaultTab: 'caja',
-    allowedTabs: ['resumen', 'items', 'alquiler', 'disponibilidad', 'asistencia', 'proveedores', 'personal', 'inventario', 'devolucion', 'caja', 'recibos', 'usuarios', 'categorias', 'contabilidad'],
+    allowedTabs: ['resumen', 'items', 'alquiler', 'libros', 'disponibilidad', 'asistencia', 'proveedores', 'personal', 'inventario', 'devolucion', 'caja', 'recibos', 'usuarios', 'categorias', 'contabilidad'],
   },
   super_admin: {
     label: 'Super admin',
     defaultTab: 'caja',
-    allowedTabs: ['resumen', 'items', 'alquiler', 'disponibilidad', 'asistencia', 'proveedores', 'personal', 'inventario', 'devolucion', 'caja', 'recibos', 'categorias'],
+    allowedTabs: ['resumen', 'items', 'alquiler', 'libros', 'disponibilidad', 'asistencia', 'proveedores', 'personal', 'inventario', 'devolucion', 'caja', 'recibos', 'categorias'],
   },
   admin: {
     label: 'Admin',
     defaultTab: 'caja',
-    allowedTabs: ['resumen', 'items', 'alquiler', 'disponibilidad', 'asistencia', 'proveedores', 'personal', 'inventario', 'devolucion', 'caja', 'recibos', 'categorias', 'contabilidad'],
+    allowedTabs: ['resumen', 'items', 'alquiler', 'libros', 'disponibilidad', 'asistencia', 'proveedores', 'personal', 'inventario', 'devolucion', 'caja', 'recibos', 'categorias', 'contabilidad'],
   },
   user: {
     label: 'User',
@@ -351,7 +353,7 @@ const normalizeCompanyAccess = (access, { developer = false } = {}) => {
   return unique.length > 0 ? unique : ['copetin'];
 };
 
-const hashPassword = (password) => {
+export const hashPassword = (password) => {
   const input = String(password ?? '');
   let hash = 2166136261;
   for (let index = 0; index < input.length; index += 1) {

@@ -3953,7 +3953,30 @@ export const runtimeInfo =
     apiBaseUrl: REMOTE_API_BASE_URL || 'same-origin',
   };
 
+const booksToken = 'copetin:team-books';
+async function requestBooks(path, body, method = body ? 'POST' : 'GET') {
+  const response = await fetch(getServerStateUrl('/team-books' + path), {
+    method, cache:'no-store',
+    headers:getInternalHeaders({'Content-Type':'application/json', Authorization:'Bearer '+(sessionStorage.getItem(booksToken)||'')}),
+    body:body ? JSON.stringify(body) : undefined,
+  });
+  if (response.status === 204) return;
+  const result = await response.json();
+  if (!response.ok) throw Object.assign(new Error(result.error || 'No se pudo abrir el tablero.'),{status:response.status});
+  return result;
+}
+async function openBooks(id,password) {
+  const {key}=await requestBooks('/session',{id,password});
+  sessionStorage.setItem(booksToken,key);
+}
+
 export const api = {
+  books: {
+    login:openBooks,
+    preview:id=>requestBooks('/preview?contract='+encodeURIComponent(id)),
+    list:(area,day)=>requestBooks('?'+new URLSearchParams({area,day})),
+    advance:payload=>requestBooks('',payload),
+  },
   sync: {
     subscribe: subscribeToDataChanges,
     ensureLoaded: (options = {}) => syncServerState({
@@ -4306,9 +4329,16 @@ export const api = {
           downloaded: hasLoadedServerState,
         });
       }
+      if (publicSession.allowedTabs?.includes('libros') && !__requiresFullStatePush) {
+        await openBooks(publicSession.id,payload.password).catch(()=>sessionStorage.removeItem(booksToken));
+      }
       return publicSession;
     },
     logout: async () => {
+      if (sessionStorage.getItem(booksToken)) {
+        requestBooks('/session',null,'DELETE').catch(()=>{});
+        sessionStorage.removeItem(booksToken);
+      }
       const result = await getBridge().auth.logout();
       announceDataChange({ domain: 'auth', method: 'logout' });
       console.info('[copetin-sync] Logout local sin mutacion persistible; se omite push completo.');

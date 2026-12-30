@@ -1,4 +1,6 @@
+import { teamRoles } from './teamBooks.js';
 export const ROLE_DEFINITIONS = {
+  ...teamRoles,
   developer: {
     label: 'Developer',
     description: 'Acceso tecnico superior, mantenimiento seguro y herramientas de reset.',
@@ -7,6 +9,7 @@ export const ROLE_DEFINITIONS = {
       'resumen',
       'items',
       'alquiler',
+      'libros',
       'disponibilidad',
       'asistencia',
       'proveedores',
@@ -28,6 +31,7 @@ export const ROLE_DEFINITIONS = {
       'resumen',
       'items',
       'alquiler',
+      'libros',
       'disponibilidad',
       'asistencia',
       'proveedores',
@@ -48,6 +52,7 @@ export const ROLE_DEFINITIONS = {
       'resumen',
       'items',
       'alquiler',
+      'libros',
       'disponibilidad',
       'asistencia',
       'proveedores',
@@ -223,6 +228,7 @@ export const canWriteTab = (user, tabId) => {
   if (!canAccessTab(user, tabId)) return false;
   const target = String(tabId ?? '');
   const permissions = getUserPermissions(user);
+  if (target === 'libros' && !getUserRoleIds(user).some(id => id.startsWith('equipo_'))) return false;
   if (target === 'caja' && permissions.calendarReadOnly) return false;
   if (target === 'alquiler' && permissions.ordersReadOnly) return false;
   return true;

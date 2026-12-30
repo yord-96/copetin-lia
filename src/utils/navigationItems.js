@@ -3,6 +3,7 @@ export const operationTabs = [
   { id: 'caja', label: 'Calendario', icon: 'calendar', hint: '' },
   { id: 'items', label: 'Clientes', icon: 'customerService', hint: '' },
   { id: 'alquiler', label: 'Ordenes de Servicio', icon: 'serviceChecklist', hint: '' },
+  { id:'libros', label:'Mesa de trabajo', icon:'serviceChecklist', hint:'' },
   { id: 'disponibilidad', label: 'Disponibilidad', icon: 'availability', hint: '' },
   { id: 'asistencia', label: 'Asistencia', icon: 'attendance', hint: '' },
   { id: 'proveedores', label: 'Proveedores', icon: 'provider', hint: '' },

@@ -291,7 +291,9 @@ function UsersSection({ users = [], currentUser = null, formatDateTime, onCreate
         const currentRoleIds = normalizeRoleIds(current.roleIds);
         const nextRoleIds = currentRoleIds.includes(roleId)
           ? currentRoleIds.filter((entry) => entry !== roleId)
-          : [...currentRoleIds, roleId];
+          : roleId.startsWith('equipo_') && !current.id && currentRoleIds.join() === 'ventas'
+            ? [roleId]
+            : [...currentRoleIds, roleId];
         return {
           ...current,
           roleIds: nextRoleIds,
@@ -356,6 +358,7 @@ function UsersSection({ users = [], currentUser = null, formatDateTime, onCreate
             </label>
             <fieldset className="user-access-picker">
               <legend>Accesos operativos</legend>
+              <p>Para abrir los cuatro libros al iniciar sesión, selecciona solo los roles de Equipo que correspondan a la persona.</p>
               <p>Para dar acceso solo a Asistencia, desmarca todos los roles y activa «Puede marcar asistencia».</p>
               <button type="button" onClick={() => setForm((current) => ({
                 ...current,
