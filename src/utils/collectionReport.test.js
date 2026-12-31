@@ -36,3 +36,22 @@ test('Detalle para libro, abono parcial y reposición cubierta parcialmente',()=
   contract.damagePendingBs=0;
   assert.equal(collectionGroups([contract]).length,0);
 });
+
+import {contractPendingAfterEdit} from './receivables.js';
+test('un saldo anterior a la edición no bloquea el cobro si la orden y los ítems coinciden',()=>{
+  const contract={id:'c',rentalId:'r',contractCode:'1225',status:'aprobado',payment:{pendingPaymentBs:10750,pendingBs:8494.05}};
+  const rental={id:'r',contractId:'c',payment:{pendingPaymentBs:8494.05}};
+  const dueBs=contractPendingAfterEdit(contract,rental,8494.05,0);
+  assert.equal(dueBs,8494.05);
+  const row={...contract,dueBs};
+  const book={totalBs:8494.05,discountBs:1498.95,rows:[{name:'Artículos',quantity:1,totalBs:9993,unitPriceBs:9993}]};
+  const render=()=>collectionReport(collectionGroups([row]),'','',new Map([[row,book]])).html;
+  assert.match(render(),/TOTAL A CANCELAR \(Bs\)<\/td><td>8\.494,05/);
+  assert.equal(contract.payment.pendingPaymentBs,10750);
+  assert.equal(contractPendingAfterEdit(contract,rental,8494.05,1000),10750);
+  assert.equal(contractPendingAfterEdit(contract,{...rental,id:'other'},8494.05,0),10750);
+  assert.equal(contractPendingAfterEdit(contract,null,8494.05,0),10750);
+  assert.equal(contractPendingAfterEdit({payment:{pendingPaymentBs:0}},rental,8494.05,0),0);
+  row.dueBs=10750;
+  assert.throws(render,/Revisa el saldo/);
+});

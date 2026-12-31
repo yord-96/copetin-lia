@@ -73,7 +73,7 @@ import { resolveInventoryArea } from '../../utils/inventoryArea';
 import { canAssignOrderResponsibles, canReconstructHistoricalContracts, getUserDisplayRole, isDeveloper } from '../../utils/permissions';
 import { getProductImageSrc } from '../../utils/productImage';
 import { isInventoryCatalogItemActive } from '../../utils/inventoryCatalogVisibility';
-import { calculateReceivableBreakdown, getConfirmedContractLedgerPaidBs } from '../../utils/receivables';
+import { calculateReceivableBreakdown, getConfirmedContractLedgerPaidBs, contractPendingAfterEdit } from '../../utils/receivables';
 import { cashMovementMatchesContractReferences } from '../../utils/contractCashLinks';
 import { reconcileContractDocumentPayments, selectContractPaymentMovements } from '../../utils/contractDocumentPayments';
 import { getEconomicCommercialCashAmount } from '../../utils/commercialCashAmount.js';
@@ -3056,7 +3056,7 @@ function ServiceOrdersSection({
         : undefined;
       const rawAuthoritativePendingBs =
         resetPendingOverride
-        ?? contract?.payment?.pendingPaymentBs
+        ?? contractPendingAfterEdit(contract, linkedRental, totalBs, paidOnAccountBs)
         ?? contract?.payment?.pendingBs
         ?? contract?.totals?.pendingPaymentBs
         ?? linkedRental?.payment?.pendingPaymentBs
@@ -3536,10 +3536,15 @@ th:nth-child(1),td:nth-child(1){width:3%}th:nth-child(2),td:nth-child(2){width:8
   };
 
   const exportOrdersPreviewToExcel = async () => {
-    if (documentPreview?.kind !== 'orders-report' || !documentPreview?.reportData || isExportingOrdersReport) return;
+    if (!documentPreview?.reportData || isExportingOrdersReport) return;
     try {
       setIsExportingOrdersReport(true);
-      await exportOrdersRangeWorkbook(documentPreview.reportData);
+      if (documentPreview.kind === 'collection-report') {
+        const {downloadCollectionWorkbook} = await import('../../utils/collectionWorkbook.js');
+        await downloadCollectionWorkbook(documentPreview);
+      } else {
+        await exportOrdersRangeWorkbook(documentPreview.reportData);
+      }
     } catch (error) {
       console.error('No se pudo exportar el reporte de Órdenes.', error);
       window.alert(error?.message || 'No se pudo generar el Excel. Intenta nuevamente.');
@@ -15707,7 +15712,7 @@ th:nth-child(1),td:nth-child(1){width:3%}th:nth-child(2),td:nth-child(2){width:8
                   </select>
                 </label>
               )}
-              {documentPreview.kind === 'orders-report' ? (
+              {['orders-report','collection-report'].includes(documentPreview.kind) ? (
                 <button
                   type="button"
                   className="ghost-button"

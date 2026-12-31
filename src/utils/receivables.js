@@ -3,6 +3,22 @@ const money = (value) => {
   return Number.isFinite(parsed) ? Number(parsed.toFixed(2)) : 0;
 };
 
+// After an economic reset, older edits refreshed pendingBs and the rental
+// but left pendingPaymentBs at the pre-edit value. Only replace a provably
+// impossible balance when the new amount is independently corroborated.
+export function contractPendingAfterEdit(contract, rental, totalBs, paidBs) {
+  const payment = contract?.payment;
+  const stored = payment?.pendingPaymentBs;
+  const revised = payment?.pendingBs;
+  const linked = rental?.payment?.pendingPaymentBs ?? rental?.totals?.pendingPaymentBs;
+  const valid = value => value != null && String(value).trim() !== '' && Number.isFinite(Number(value)) && Number(value) >= 0;
+  if (![stored, revised, linked, totalBs, paidBs].every(valid) || money(stored) <= money(totalBs)) return stored;
+  if (contract.rentalId && rental?.id !== contract.rentalId) return stored;
+  if (rental?.contractId && rental.contractId !== contract.id) return stored;
+  const expected = Math.max(0, money(totalBs - paidBs));
+  return money(revised) === expected && money(linked) === expected ? expected : stored;
+}
+
 const isConfirmedLedgerEntry = (entry) => Boolean(
   entry?.isCashRegistered
   || String(entry?.cashMovementId ?? '').trim()

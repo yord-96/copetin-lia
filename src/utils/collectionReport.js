@@ -27,7 +27,12 @@ export function collectionGroups(rows) {
 
 const toCents = value => Math.round(Number(value ?? 0)*100);
 const amount = cents => number.format(cents/100);
-const detail = (name,qty,unit,total) => `<tr><td></td><td></td><td>${escapeText(name)}</td><td>${escapeText(qty)}</td><td>${unit==null?'':amount(unit)}</td><td>${amount(total)}</td><td></td></tr>`;
+const detail = (name,qty,unit,total,kind='detail') => ({kind,name,qty,unit,total});
+function renderRow({kind,name,qty,unit,total,date,code}) {
+  if(kind==='contract') return `<tr class="contract"><td>${dateLabel(date)}</td><td>${escapeText(code)}</td><td colspan="5">${escapeText(name)}</td></tr>`;
+  if(kind==='replacement') return '<tr class="replacement"><td></td><td></td><td colspan="5">REPOSICIÓN</td></tr>';
+  return `<tr><td></td><td></td><td>${escapeText(name)}</td><td>${escapeText(qty)}</td><td>${unit==null?'':amount(unit)}</td><td>${amount(total)}</td><td></td></tr>`;
+}
 function contractBlock(line,book) {
   const {summary,rent,damage,cents}=line;
   const days=new Map();
@@ -45,33 +50,35 @@ function contractBlock(line,book) {
     }
   }
   if(!days.size) days.set('',{rows:[],total:0});
-  let body='';
+  const rows=[];
   for(const day of days.values()){
     const label=[summary.customerName,day.label].filter(Boolean).join(' · ');
-    body+=`<tr class="contract"><td>${dateLabel(day.date||line.date)}</td><td>${escapeText(line.code)}</td><td colspan="5">${escapeText(label)}</td></tr>`;
-    body+=day.rows.join('');
-    if(days.size>1) body+=detail('Subtotal del día','',null,day.total);
+    rows.push({kind:'contract',date:day.date||line.date,code:line.code,name:label},...day.rows);
+    if(days.size>1) rows.push(detail('Subtotal del día','',null,day.total,'dayTotal'));
   }
   const service=toCents(book.totalBs);
   const transport=toCents(book.deliveryFeeBs);
   const discount=toCents(book.discountBs);
   const products=[...days.values()].reduce((sum,d)=>sum+d.total,0);
-  if(discount) body+=detail('Descuento general','',null,-discount);
-  if(transport) body+=detail('Transporte','',null,transport);
+  if(discount) rows.push(detail('Descuento general','',null,-discount));
+  if(transport) rows.push(detail('Transporte','',null,transport));
   const difference=service-products+discount-transport;
-  if(difference) body+=detail(products?'Diferencia con el total contratado':'Servicio contratado','',null,difference);
-  if(service>rent) body+=detail('Pagos y créditos aplicados al alquiler','',null,rent-service);
+  if(difference) rows.push(detail(products?'Diferencia con el total contratado':'Servicio contratado','',null,difference));
+  if(service>rent) rows.push(detail('Pagos y créditos aplicados al alquiler','',null,rent-service));
   if(service<rent) throw new Error('Revisa el saldo del contrato '+line.code+' antes de enviarlo.');
   if(damage){
-    body+='<tr class="replacement"><td></td><td></td><td colspan="5">REPOSICIÓN</td></tr>';
+    rows.push({kind:'replacement'});
     const charged=toCents(summary.damageChargeBs);
     const partsTotal=replacements.reduce((sum,r)=>sum+toCents(r.totalBs),0);
     if(partsTotal && partsTotal===charged && charged>=damage){
-      for(const r of replacements) body+=detail(r.name,r.quantity,toCents(r.unitPriceBs),toCents(r.totalBs));
-      if(charged>damage) body+=detail('Reposición cubierta por pagos o garantía','',null,damage-charged);
-    }else body+=detail('Daños y faltantes pendientes','',null,damage);
+      for(const r of replacements) rows.push(detail(r.name,r.quantity,toCents(r.unitPriceBs),toCents(r.totalBs)));
+      if(charged>damage) rows.push(detail('Reposición cubierta por pagos o garantía','',null,damage-charged));
+    }else rows.push(detail('Daños y faltantes pendientes','',null,damage));
   }
-  return `<tbody>${body}<tr class="subtotal"><td colspan="6">TOTAL PENDIENTE · CONTRATO ${escapeText(line.code)}</td><td>${amount(cents)}</td></tr></tbody>`;
+  return {rows,code:line.code,cents};
+}
+function renderBlock({rows,code,cents}) {
+  return `<tbody>${rows.map(renderRow).join('')}<tr class="subtotal"><td colspan="6">TOTAL PENDIENTE · CONTRATO ${escapeText(code)}</td><td>${amount(cents)}</td></tr></tbody>`;
 }
 
 export function collectionReport(groups,from,to,books) {
@@ -82,7 +89,9 @@ export function collectionReport(groups,from,to,books) {
     other.toLowerCase().startsWith(name.toLowerCase()+','))) || names.join(' · ');
   const today = new Intl.DateTimeFormat('es-BO',{timeZone:'America/La_Paz',day:'2-digit',month:'2-digit',year:'numeric'}).format(new Date());
   const period = from && to ? dateLabel(from)+' al '+dateLabel(to) : from ? 'Desde '+dateLabel(from) : to ? 'Hasta '+dateLabel(to) : 'Todas las fechas';
+  const blocks=lines.map(line=>contractBlock(line,books.get(line.summary)));
   return {
+    reportData:{blocks,client,today,period,total},
     kind:'collection-report',title:'Reporte de cobro · '+client,mimeType:'text/html',
     fileName:'Cobro - '+client.replace(/[^\p{L}\d .-]/gu,' ').slice(0,75),
     html:`<!doctype html><html lang="es"><head><meta charset="utf-8"><title>Reporte de cobro</title>
@@ -128,7 +137,7 @@ tbody{break-inside:avoid}
 <section><div><small>CLIENTE</small><b>${escapeText(client)}</b></div><div><small>FECHAS DE EVENTO</small>${period}</div></section>
 <table><colgroup><col style="width:12%"><col style="width:10%"><col style="width:33%"><col style="width:8%"><col style="width:11%"><col style="width:12%"><col style="width:14%"></colgroup>
 <thead><tr><th>Fecha</th><th>Contrato</th><th>Descripción</th><th>Cant.</th><th>P. unit.</th><th>Importe</th><th>Saldo</th></tr></thead>
-${lines.map(line=>contractBlock(line,books.get(line.summary))).join('')}
+${blocks.map(renderBlock).join('')}
 <tbody><tr class="grand"><td colspan="6">TOTAL A CANCELAR (Bs)</td><td>${amount(total)}</td></tr></tbody>
 </table>
 </main></body></html>`,
