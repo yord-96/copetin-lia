@@ -13,7 +13,7 @@ function Folder({index,rows,busy,onOpen,buttonRef}) {
   const Icon=icons[index];
   const units=rows.reduce((total,c)=>total+count(c.lines,'qty'),0);
   return <button ref={buttonRef} className="tb-folder" onClick={onOpen}
-    style={{'--lane':colors[index],viewTransitionName:'team-folder-'+index}}
+    style={{'--lane':colors[index]}}
     aria-label={'Abrir '+stages[index]+', '+(busy?'Cargando':plural(rows.length,'contrato'))}>
     <span className="tb-tab">LIBRO 0{index+1}</span>
     <span className="tb-paper" aria-hidden="true"/>
@@ -159,23 +159,38 @@ function DocumentView({card,rows,onClose}){
   </dialog>;
 }
 
-export default function TeamBooks({user}) {
+export default function TeamBooks({user,onSignIn}) {
   const areas=areasFor(user);
   const [card,setCard]=useState(null);
   const [opened,setOpened]=useState(null);
   const folders=useRef([]);
   const backButton=useRef(null);
   const desk=useRef(null);
+  const motionKey='copetin:motion:'+user.id;
+  const [motion,setMotion]=useState(()=> {
+    const saved=localStorage.getItem(motionKey);
+    return saved===null?!window.matchMedia('(prefers-reduced-motion: reduce)').matches:saved==='on';
+  });
   function displayFolder(index,previous){
-    const swap=()=>{
-      flushSync(()=>{setOpened(index);setCard(null);});
-      const focus=index===null?folders.current[previous]:backButton.current;
-      focus?.focus({preventScroll:true});
-      if(index!==null)desk.current?.scrollIntoView({block:'nearest',behavior:'instant'});
-    };
-    if(document.startViewTransition && !window.matchMedia('(prefers-reduced-motion: reduce)').matches){
-      document.startViewTransition(swap);
-    }else swap();
+    const opening=index!==null;
+    const source=opening?folders.current[index]:desk.current?.querySelector('.tb-open');
+    const from=source?.getBoundingClientRect();
+    flushSync(()=>{setOpened(index);setCard(null);});
+    const focus=opening?backButton.current:folders.current[previous];
+    focus?.focus({preventScroll:true});
+    const target=opening?desk.current?.querySelector('.tb-open'):focus;
+    if(!target)return;
+    if(opening)target.scrollIntoView({block:'start',behavior:'instant'});
+    else target.scrollIntoView({block:'nearest',behavior:'instant'});
+    if(!from?.width || !target.animate || !motion)return;
+    const to=target.getBoundingClientRect();
+    const scale=Math.min(1.65,Math.max(.2,from.width/to.width));
+    const dx=from.left-to.left+(from.width-to.width*scale)/2;
+    const dy=from.top-to.top;
+    target.animate([
+      {transformOrigin:'top left',transform:'translate('+dx+'px,'+dy+'px) scale('+scale+')',opacity:.45},
+      {transformOrigin:'top left',transform:'translate(0,0) scale(1)',opacity:1}
+    ],{duration:opening?480:360,easing:'cubic-bezier(.2,.78,.22,1)'});
   }
   function openFolder(index){
     window.history.pushState({...window.history.state,teamFolder:index,teamUser:user.id},'');
@@ -195,7 +210,7 @@ export default function TeamBooks({user}) {
       window.removeEventListener('popstate',navigate);
       window.removeEventListener('keydown',escape);
     };
-  },[opened,user.id,card]);
+  },[opened,user.id,card,motion]);
 
   const general=!areas.length;
   const [area,setArea]=useState(areas[0] || 'general');
@@ -210,7 +225,7 @@ export default function TeamBooks({user}) {
   const [busy,setBusy]=useState(true);
   const [reload,setReload]=useState(0);
   const [notice,setNotice]=useState('');
-  const [password,setPassword]=useState('');
+
   const refresh=()=>setReload(v=>v+1);
   useEffect(()=>{
     if(card) return;
@@ -249,7 +264,7 @@ export default function TeamBooks({user}) {
   const filtered=cards.filter(c=>(!section || c.area===section) && normalize([c.code,c.customer,c.address,...c.lines.map(l=>l.name)].join(' ')).includes(normalize(query.trim())));
   const group=rows=>general?byContract(rows):rows;
   const groups=stages.map((_,i)=>group(filtered.filter(c=>c.stage===i)));
-  return <section className="tb" ref={desk}>
+  return <section className={motion?'tb tb-motion':'tb tb-still'} ref={desk}>
     <div className="tb-between tb-wrap">
       <div><small>{general?'SUPERVISIÓN · SOLO LECTURA':'MESA DE TRABAJO'}</small><h1>{general?'Mesa de trabajo':teams[area]}</h1></div>
       <div className="tb-tools">
@@ -268,19 +283,20 @@ export default function TeamBooks({user}) {
       {areas.length>1 && <select aria-label="Área" value={area} onChange={e=>change(day,e.target.value)}>{areas.map(id=><option key={id} value={id}>{teams[id]}</option>)}</select>}
       <label className="tb-search"><Search size={17}/><input type="search" aria-label="Buscar" placeholder="Buscar contrato, cliente o producto" value={query} onChange={e=>setQuery(e.target.value)}/></label>
       {!error && <strong>{busy?'Cargando…':plural(opened===null?group(filtered).length:groups[opened].length,'contrato')}</strong>}
-      <button className="tb-reload" onClick={refresh}><RefreshCw size={15}/> Actualizar</button>
+      <button type="button" aria-pressed={motion} onClick={()=>{
+        localStorage.setItem(motionKey,motion?'off':'on');
+        setMotion(!motion);
+      }}>{motion?'Desactivar animaciones':'Activar animaciones'}</button>
+      <button className="tb-reload"  onClick={refresh}><RefreshCw size={15}/> Actualizar</button>
     </div>
     {notice && <p role="status">{notice}</p>}
-    {error && <p role="alert">{error.message}</p>}
-    {error?.status===401 && <form className="tb-tools" onSubmit={async e=>{
-      e.preventDefault();
-      try {await api.books.login(user.id,password);setPassword('');setBusy(true);setError(null);refresh();}catch(ex){setError(ex);}
-    }}><input type="password" autoComplete="current-password" placeholder="Confirma tu contraseña" required value={password} onChange={e=>setPassword(e.target.value)}/><button>Continuar</button></form>}
+    {error && <p role="alert">{error.status===401?'Tu sesión necesita renovarse. Ingresa desde la pantalla principal para continuar.':error.message}</p>}
+    {error?.status===401 && <div className="tb-tools"><button onClick={onSignIn}>Ir al inicio de sesión</button></div>}
     {!error && opened===null && <div className="tb-desk">
       {groups.map((rows,i)=><Folder key={i} index={i} rows={rows} busy={busy}
         buttonRef={node=>{folders.current[i]=node;}} onOpen={()=>openFolder(i)}/>)}
     </div>}
-    {!error && opened!==null && <section className="tb-open" style={{'--lane':colors[opened],viewTransitionName:'team-folder-'+opened}}>
+    {!error && opened!==null && <section className="tb-open" style={{'--lane':colors[opened]}}>
       <div className="tb-ribbon">
         <button ref={backButton} onClick={()=>window.history.back()}><ArrowLeft size={18}/> Atrás</button>
         <h2>{stages[opened]}</h2>

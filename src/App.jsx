@@ -605,7 +605,7 @@ function AdminApp() {
         {controller.error && <p className="status error">{controller.error}</p>}
 
         {controller.activeTab === 'libros' && canAccessTab(controller.currentUser, 'libros') && (
-          <TeamBooks key={controller.currentUser.id} user={controller.currentUser} />
+          <TeamBooks onSignIn={controller.handleLogout} key={controller.currentUser.id} user={controller.currentUser} />
         )}
 
         {controller.activeTab === 'resumen' && (

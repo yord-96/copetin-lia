@@ -58,7 +58,7 @@ html[data-theme=dark] .tb {
   justify-self:center;width:min(100%,900px);padding:22px 0 30px;
 }
 .tb button.tb-folder {
-  position:relative;isolation:isolate;display:block;height:clamp(194px,25vh,278px);
+  appearance:none;overflow:visible;position:relative;isolation:isolate;display:block;height:clamp(194px,25vh,278px);
   border:0;background:none;box-shadow:none;text-align:left;perspective:800px;white-space:normal;
   padding:0;color:white;transition:transform .22s ease;
 }
@@ -90,12 +90,12 @@ html[data-theme=dark] .tb {
 .tb-stats {border-top:1px solid #ffffff50;padding-top:10px;font-size:14px;font-weight:600}
 .tb-stats span:last-child {font-size:13px}
 .tb-folder:focus-visible {outline:3px solid var(--lane);outline-offset:6px}
-@media(hover:hover){
-  .tb button.tb-folder:hover {transform:translateY(-4px)}
-  .tb-folder:hover .tb-cover {transform:rotateX(-12deg)}
-  .tb-folder:hover .tb-paper {transform:translateY(-7px) rotate(-3deg)}
+@media(any-hover:hover){
+  .tb-motion button.tb-folder:hover {transform:translateY(-4px)}
+  .tb-motion .tb-folder:hover .tb-cover {transform:rotateX(-20deg) translateY(-3px)}
+  .tb-motion .tb-folder:hover .tb-paper {transform:translateY(-11px) rotate(-3deg)}
 }
-.tb-open {border-radius:16px;background:var(--base);border:1px solid var(--border);min-width:0;min-height:46vh}
+.tb-open {scroll-margin-top:100px;border-radius:16px;background:var(--base);border:1px solid var(--border);min-width:0;min-height:46vh}
 .tb-ribbon {display:flex;align-items:center;gap:14px;background:var(--lane);color:white;padding:16px;border-radius:15px 15px 0 0}
 .tb .tb-ribbon button {background:#0002;border:1px solid #ffffff66;color:white}
 .tb-ribbon h2 {font-size:22px}
@@ -117,17 +117,17 @@ html[data-theme=dark] .tb {
   .tb-ribbon {gap:8px;padding:10px}
   .tb-ribbon h2 {font-size:18px}
 }
-@media(prefers-reduced-motion:reduce){
-  .tb .tb-folder,.tb-paper,.tb-cover {transition:none!important;transform:none!important}
-}
-@media(prefers-reduced-motion:no-preference){
-  ::view-transition-group(team-folder-0),::view-transition-group(team-folder-1),
-  ::view-transition-group(team-folder-2),::view-transition-group(team-folder-3) {
-    animation-duration:.42s;animation-timing-function:cubic-bezier(.22,.7,.2,1)
-  }
-  .tb-pages .tb-card {animation:tb-show-page .3s ease-out both}
+.tb-still .tb-folder,.tb-still .tb-paper,.tb-still .tb-cover {transition:none!important;transform:none!important}
+.tb-motion .tb-desk .tb-folder {animation:tb-arrive .4s ease-out backwards}
+.tb-motion .tb-desk .tb-folder:nth-child(2){animation-delay:.05s}
+.tb-motion .tb-desk .tb-folder:nth-child(3){animation-delay:.1s}
+.tb-motion .tb-desk .tb-folder:nth-child(4){animation-delay:.15s}
+  @keyframes tb-arrive {from{opacity:0;translate:0 16px}}
+.tb-motion .tb-open .tb-pages {animation:tb-unfold .48s ease-out both}
+  @keyframes tb-unfold {from{clip-path:inset(0 0 98% 0)}to{clip-path:inset(0)}}
+.tb-motion .tb-pages .tb-card {animation:tb-show-page .3s ease-out both}
   @keyframes tb-show-page {from{opacity:0;transform:translateY(12px)}}
-}
+
 @media(max-width:650px){
   .tb {gap:12px;padding-bottom:85px}
   .tb-desk {gap:14px 12px;padding-top:3px}

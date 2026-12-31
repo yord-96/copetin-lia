@@ -13896,6 +13896,11 @@ const createWebBridge = () => ({
 
   auth: {
     hasStoredSession: async () => Boolean(readSessionRecord()),
+    accessKey: () => readSessionRecord()?.accessKey,
+    bindAccessKey: (sessionId,key) => {
+      const current=readSessionRecord();
+      if(current && current.sessionId===sessionId) writeSessionRecord({...current,accessKey:key});
+    },
     getSession: async () => {
       const sessionRecord = touchSessionRecord();
       const userId = sessionRecord?.userId ?? null;

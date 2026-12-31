@@ -3953,11 +3953,17 @@ export const runtimeInfo =
     apiBaseUrl: REMOTE_API_BASE_URL || 'same-origin',
   };
 
-const booksToken = 'copetin:team-books';
-async function requestBooks(path, body, method = body ? 'POST' : 'GET') {
+const legacyBooksToken = 'copetin:team-books';
+let nextSessionCheck=0;
+function renewSession(){
+  if(Date.now()<nextSessionCheck || !getBridge().auth.accessKey()) return;
+  nextSessionCheck=Date.now()+30*60*1000;
+  requestBooks('/session').catch(()=>{nextSessionCheck=Date.now()+60000;});
+}
+async function requestBooks(path, body, method = body ? 'POST' : 'GET', accessKey=getBridge().auth.accessKey()) {
   const response = await fetch(getServerStateUrl('/team-books' + path), {
     method, cache:'no-store',
-    headers:getInternalHeaders({'Content-Type':'application/json', Authorization:'Bearer '+(sessionStorage.getItem(booksToken)||'')}),
+    headers:getInternalHeaders({'Content-Type':'application/json', Authorization:'Bearer '+(accessKey||'')}),
     body:body ? JSON.stringify(body) : undefined,
   });
   if (response.status === 204) return;
@@ -3965,14 +3971,14 @@ async function requestBooks(path, body, method = body ? 'POST' : 'GET') {
   if (!response.ok || !result) throw Object.assign(new Error(result?.error || 'No se pudo consultar la Mesa. Vuelve a intentar.'),{status:response.status});
   return result;
 }
-async function openBooks(id,password) {
+async function openBooks({id,sessionId},password) {
   const {key}=await requestBooks('/session',{id,password});
-  sessionStorage.setItem(booksToken,key);
+  getBridge().auth.bindAccessKey(sessionId,key);
+  nextSessionCheck=Date.now()+30*60*1000;
 }
 
 export const api = {
   books: {
-    login:openBooks,
     preview:id=>requestBooks('/preview?contract='+encodeURIComponent(id)),
     list:(area,day)=>requestBooks('?'+new URLSearchParams({area,day})),
     advance:payload=>requestBooks('',payload),
@@ -4309,17 +4315,13 @@ export const api = {
       // en celulares, sin cambiar permisos ni la validacion contra el servidor.
       await fetchServerCollections(['users'], 'auth-session-users');
       const restored=await bridge.auth.getSession();
-      const existingKey=sessionStorage.getItem(booksToken);
-      if (existingKey && restored?.allowedTabs?.includes('libros')) {
-        try {
-          const verified=await requestBooks('/session');
-          if (verified.id!==restored.id && sessionStorage.getItem(booksToken)===existingKey)
-            sessionStorage.removeItem(booksToken);
-        } catch (error) {
-          if ([401,403].includes(error.status) && sessionStorage.getItem(booksToken)===existingKey)
-            sessionStorage.removeItem(booksToken);
-        }
-      } else if(existingKey) sessionStorage.removeItem(booksToken);
+      const legacy=sessionStorage.getItem(legacyBooksToken);
+      if (restored?.allowedTabs?.includes('libros') && legacy && !bridge.auth.accessKey()) {
+        const verified=await requestBooks('/session',null,'GET',legacy).catch(()=>null);
+        if (verified?.id===restored.id) bridge.auth.bindAccessKey(restored.sessionId,legacy);
+        if(verified) sessionStorage.removeItem(legacyBooksToken);
+      }
+      if(bridge.auth.accessKey()) renewSession();
       return restored;
     },
     login: async (payload) => {
@@ -4330,7 +4332,7 @@ export const api = {
       const session = await getBridge().auth.login(payload);
       const { __requiresFullStatePush, ...publicSession } = session;
       if (__requiresFullStatePush) {
-        pushServerState()
+        await pushServerState()
           .then(() => announceDataChange({ domain: 'auth', method: 'login-initial-password' }))
           .catch((error) => {
             applyRemoteBackoff(error);
@@ -4341,17 +4343,22 @@ export const api = {
           downloaded: hasLoadedServerState,
         });
       }
-      sessionStorage.removeItem(booksToken);
-      if (publicSession.allowedTabs?.includes('libros') && !__requiresFullStatePush) {
-        await openBooks(publicSession.id,payload.password).catch(()=>sessionStorage.removeItem(booksToken));
+      sessionStorage.removeItem(legacyBooksToken);
+      if (publicSession.allowedTabs?.includes('libros')) {
+        try {
+          await openBooks(publicSession,payload.password);
+        } catch(error) {
+          await getBridge().auth.logout();
+          throw new Error(error.status===401?'Verifica tu usuario y contraseña.':'No se pudo validar tu sesión con el servidor. Vuelve a intentar.');
+        }
       }
       return publicSession;
     },
     logout: async () => {
-      if (sessionStorage.getItem(booksToken)) {
+      if (getBridge().auth.accessKey()) {
         requestBooks('/session',null,'DELETE').catch(()=>{});
-        sessionStorage.removeItem(booksToken);
       }
+      sessionStorage.removeItem(legacyBooksToken);
       const result = await getBridge().auth.logout();
       announceDataChange({ domain: 'auth', method: 'logout' });
       console.info('[copetin-sync] Logout local sin mutacion persistible; se omite push completo.');
@@ -4365,6 +4372,7 @@ export const api = {
       return normalizePresenceList(await callBridge('presence', 'listActive', false));
     },
     heartbeat: async (payload) => {
+      renewSession();
       const active = await callServerPresence('heartbeat', payload);
       if (active) return normalizePresenceList(active);
       return normalizePresenceList(await callBridge('presence', 'heartbeat', true, payload));
