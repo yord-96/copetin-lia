@@ -11401,6 +11401,9 @@ th:nth-child(1),td:nth-child(1){width:3%}th:nth-child(2),td:nth-child(2){width:8
     }
     const frame = document.getElementById('orders-document-preview-frame');
     const frameDocument = frame?.contentDocument ?? frame?.contentWindow?.document;
+    if (documentPreview.kind === 'orders-items-report' && frameDocument?.body) {
+      frameDocument.body.dataset.paper = documentPreview.itemPaper || 'protected';
+    }
     const previousTitle = document.title;
     if (frameDocument && documentPreview?.fileName) {
       frameDocument.title = documentPreview.fileName;
@@ -15691,6 +15694,19 @@ th:nth-child(1),td:nth-child(1){width:3%}th:nth-child(2),td:nth-child(2){width:8
               <button type="button" className="ghost-button" onClick={closeDocumentPreview}>
                 Cerrar
               </button>
+              {documentPreview.kind === 'orders-items-report' && (
+                <label className="orders-document-paper-picker">
+                  Ajuste de impresión{' '}
+                  <select value={documentPreview.itemPaper || 'protected'}
+                    onChange={event=>{
+                      const itemPaper=event.target.value;
+                      setDocumentPreview(current=>current && {...current,itemPaper});
+                    }}>
+                    <option value="protected">Oficio · proteger izquierda (330 mm)</option>
+                    <option value="full">Usar todo el ancho del papel</option>
+                  </select>
+                </label>
+              )}
               {documentPreview.kind === 'orders-report' ? (
                 <button
                   type="button"

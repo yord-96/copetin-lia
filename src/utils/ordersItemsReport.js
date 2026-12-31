@@ -31,15 +31,22 @@ export function buildOrdersItemsReport({entries = [], from = '', to = '', catalo
     </table></section>`;
   }).join('');
   return `<!doctype html><html lang="es"><head><meta charset="utf-8"><title>Reporte de ítems por contrato</title><style>
-    /* Use the paper selected in the print dialog. Retain a gutter even
-       when the driver replaces page margins with its hardware minimum. */
-    @page { size: landscape; margin: 7mm 4mm; }
+    /* In landscape the trailing edge may be on the left. Keep the content
+       within the rightmost 330 mm if the driver assumes a longer sheet. */
+    @page { size: landscape; margin: 7mm 0; }
     * { box-sizing:border-box }
     body { font:7pt Arial,sans-serif; color:#111; margin:0 }
-    @media print { body { padding-inline:4mm } }
+    @media print {
+      body { width:100%; max-width:330mm; margin-left:auto; padding-inline:8mm }
+      body[data-paper="full"] { max-width:none }
+    }
     h1 { font-size:11pt; margin:0 0 4px }
     header { margin-bottom:7px }
     .contracts { column-count:3; column-gap:3.5mm; column-fill:auto }
+    @media screen {
+      body { padding:12px }
+      .contracts { column-fill:balance }
+    }
     p { margin:4px 0 }
     section { margin-bottom:6px; break-inside:avoid-column; padding-inline:0.25mm }
     table { border-collapse:collapse; width:100%; table-layout:fixed; font:inherit }
