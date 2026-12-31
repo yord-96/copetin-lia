@@ -1,3 +1,5 @@
+import CollectionPicker from './CollectionPicker.jsx';
+import { collectionGroups, collectionReport } from '../../utils/collectionReport.js';
 import './order-items-studio.css';
 import OrderEventStep from './OrderEventStep';
 import OrderClientResults from './OrderClientResults';
@@ -3357,6 +3359,37 @@ function ServiceOrdersSection({
       setDocumentPreview(current => current?.kind === 'orders-items-report' ? null : current);
       setActionFeedback('No se pudo cargar el reporte completo: ' + (error?.message || 'Intenta nuevamente.'));
     }
+  };
+
+  const [choosingCollection, setChoosingCollection] = useState(false);
+  const showCollection = async groups => {
+    setChoosingCollection(false);
+    const loading = {kind:'collection-report',title:'Preparando detalle de cobro…',loading:true};
+    setDocumentPreview(loading);
+    try {
+      const {buildContractDocumentHtml} = await import('../../services/webBridge.js');
+      const selected = groups.flatMap(group=>group.lines.map(line=>line.summary));
+      const entries = await loadOrdersItemsReportEntries(selected,async summary=>{
+        const {fullContract,fullRental} = await loadFullContractEconomicsTarget(summary,'collection-report');
+        return composeOrdersItemsReportEntry(summary,fullContract,fullRental);
+      });
+      const books = new Map(entries.map(({contract,rental},index)=>[selected[index],buildContractDocumentHtml({
+        contract,rental:rental || {},settings:settings || {},items,cashMovements,
+        deliveries:rental?.id ? deliveries.filter(d=>d.rentalId===rental.id) : [],
+        documentKind:'book',bookOutput:'data',
+      })]));
+      const report = collectionReport(groups,contractDateFrom,contractDateTo,books);
+      setDocumentPreview(current=>current===loading ? report : current);
+    } catch(error) {
+      setDocumentPreview(current=>current===loading ? null : current);
+      setActionFeedback('No se pudo preparar el detalle de cobro. '+error.message);
+    }
+  };
+  const openCollectionReport = () => {
+    const groups = collectionGroups(filteredContracts);
+    if (!groups.length) return setActionFeedback('No hay contratos aprobados con saldo pendiente en esta búsqueda.');
+    if (groups.length === 1) return showCollection(groups);
+    setChoosingCollection(true);
   };
 
   const openOrdersRangeReport = () => {
@@ -12341,6 +12374,7 @@ th:nth-child(1),td:nth-child(1){width:3%}th:nth-child(2),td:nth-child(2){width:8
                   ) : null}
                 </div>
                 <div className="orders-contract-report-actions">
+                <button type="button" className="ghost-button" disabled={contractQuery !== deferredContractQuery} onClick={openCollectionReport}>Reporte de cobro</button>
                 <button
                   type="button"
                   className="primary-button"
@@ -15580,6 +15614,7 @@ th:nth-child(1),td:nth-child(1){width:3%}th:nth-child(2),td:nth-child(2){width:8
       ) : null}
 
       {itemSearchPanel ? <OrdersItemSearchPanel data={itemSearchPanel} catalog={items} onClose={() => { itemSearchRequestRef.current += 1; setItemSearchPanel(null); }} /> : null}
+      {choosingCollection && <CollectionPicker groups={collectionGroups(filteredContracts)} onClose={()=>setChoosingCollection(false)} onPreview={showCollection}/>}
       {documentPreview ? (
         <div className="orders-modal-backdrop document-preview-backdrop" onClick={closeDocumentPreview}>
           <div className="orders-modal orders-preview-modal" onClick={(event) => event.stopPropagation()}>

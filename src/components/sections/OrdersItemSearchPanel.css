@@ -26,3 +26,15 @@ html[data-theme="dark"] .orders-item-search-table th{background:#16365d!importan
 .orders-search-actions{display:flex;align-items:center;gap:8px}
 .orders-item-search-panel .orders-search-actions button:first-child{display:inline-flex;align-items:center;gap:7px;background:#16365d;color:white;border-color:#16365d}
 .orders-search-print{position:fixed;left:-10000px;top:0;width:1056px;height:816px;border:0;pointer-events:none}
+.orders-contract-report-actions{flex-wrap:wrap;max-width:100%}
+.collection-picker{width:min(680px,94vw);margin:auto;background:var(--surface,#fff);color:var(--text,#162737);border:1px solid #8492a5;border-radius:16px;padding:22px}
+.collection-picker::backdrop{background:#071325a8}
+.collection-picker h2{margin:0}
+.collection-options{max-height:50dvh;overflow:auto}
+.collection-options label{display:grid;grid-template-columns:20px 1fr auto;align-items:center;gap:10px;cursor:pointer;border-top:1px solid #8796aa66;padding:14px 4px}
+.collection-options label:has(input:checked){background:#de720d20}
+.collection-options input{width:17px;height:17px;accent-color:#bc5106}
+.collection-options span{overflow-wrap:anywhere}
+.collection-options small{display:block;margin-top:4px}
+.collection-picker footer{display:flex;align-items:center;flex-wrap:wrap;gap:10px;padding-top:16px}
+.collection-picker footer strong{margin-right:auto}

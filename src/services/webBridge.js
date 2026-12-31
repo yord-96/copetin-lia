@@ -8499,6 +8499,10 @@ export const buildContractDocumentHtml = ({
       text: `${parts.join(' / ')} · ${settled ? 'CANCELADO' : 'PENDIENTE'}`,
       settled,
       chargeBs: getReturnIssueChargeBs(issue),
+      parts: [
+        {quantity:missingQty, unitPriceBs:missingUnitChargeBs, totalBs:missingTotalBs, label:'Faltante'},
+        {quantity:damagedQty, unitPriceBs:damagedUnitChargeBs, totalBs:damagedTotalBs, label:'Daño'},
+      ].filter(part=>part.quantity>0 && part.totalBs>0),
     };
   };
   const mainCode = isQuoteDocument
@@ -8706,7 +8710,7 @@ export const buildContractDocumentHtml = ({
           comboKey: line.comboLineKey || '',
           delivered: Boolean(movement?.delivered),
           returned: Boolean(movement?.returned && movement.returnedQty >= movement.quantity),
-          issues: returnIssueSummary ? [{ text: returnIssueSummary.text.split(' · ')[0], chargeBs: returnIssueSummary.chargeBs }] : [],
+          issues: returnIssueSummary ? [{ text: returnIssueSummary.text.split(' · ')[0], chargeBs: returnIssueSummary.chargeBs, parts:returnIssueSummary.parts }] : [],
         });
         contractRowNumber += 1;
         return `
